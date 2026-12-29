@@ -1255,8 +1255,10 @@
       // World normal
       const wny = lnx * wSin + lny * wCos;
       if (wny < -0.25) {
+        // Gently snap onto the bridge deck without seam jitter
         token.vy = 0;
-        token.vx = SCRIBE_WALK_SPEED;
+        const targetVx = Math.max(SCRIBE_WALK_SPEED, token.vx * 0.92 + SCRIBE_WALK_SPEED * 0.08);
+        token.vx = Math.abs(targetVx - token.vx) < 1.5 ? targetVx : token.vx + (targetVx - token.vx) * 0.25;
         return true;
       }
     }
@@ -1303,11 +1305,12 @@
         }
       }
 
-      // 1c. Check Phase 9 conveyor belts (apply belt direction velocity)
+      // 1c. Check Phase 9 conveyor belts (smoothly blend inherited belt velocity)
       for (const belt of gameState.conveyorBelts) {
         if (resolveCircleAABB(token, belt)) {
           supported = true;
-          token.vx = SCRIBE_WALK_SPEED + belt.dir * belt.speed;
+          const desiredVx = SCRIBE_WALK_SPEED + belt.dir * belt.speed;
+          token.vx += (desiredVx - token.vx) * Math.min(1, dt * 10);
         }
       }
 
