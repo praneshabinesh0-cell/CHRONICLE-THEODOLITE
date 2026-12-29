@@ -667,15 +667,18 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  function render() {
+  function render(timeSec = 0) {
     ctx.clearRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
     ctx.drawImage(parchmentCanvas, 0, 0);
     drawBorders(ctx);
     drawHeaderAndStatus(ctx);
+    drawSightlines(ctx, timeSec);
+    drawAstrolabeSeals(ctx, timeSec);
+    drawTheodolites(ctx, timeSec);
   }
 
   function update(_dt) {
-    // Reserved for Phase 2+ simulation logic
+    // Reserved for Phase 3+ simulation logic
   }
 
   let lastTime = performance.now();
@@ -683,16 +686,17 @@
     const dt = (now - lastTime) / 1000;
     lastTime = now;
     update(dt);
-    render();
+    render(now / 1000);
     requestAnimationFrame(loop);
   }
 
   window.addEventListener('resize', () => {
     configureCanvasResolution();
-    render();
+    render(performance.now() / 1000);
   });
 
   // Boot
+  initLevel1();
   buildParchmentTexture();
   configureCanvasResolution();
   requestAnimationFrame(loop);
