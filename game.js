@@ -59,6 +59,7 @@
     dropCap: null,
     colophonSeal: null,
     spawnTimer: 0,
+    banner: null, // Phase 10 parchment folio transition banner
   };
 
   function getHazardState(opacity) {
@@ -1612,14 +1613,47 @@
     target.restore();
   }
 
+  /**
+   * Phase 10: Centralized level loader & transition manager.
+   * Resets activationCount, theodolites, conveyorBelts, inkOpacity, and active tokens.
+   */
+  function loadLevel(levelIndex) {
+    const idx = levelIndex === 2 ? 2 : 1;
+
+    // Reset transient state before building the target level
+    gameState.activationCount = 0;
+    gameState.inkOpacity = 1.0;
+    gameState.hazardState = 'STABLE';
+    gameState.scribeTokens = [];
+    gameState.smudgeParticles = [];
+    gameState.viaductSegments = [];
+
+    if (idx === 2) {
+      initLevel2();
+    } else {
+      initLevel1();
+    }
+
+    gameState.banner = {
+      title: idx === 2 ? 'FOLIO II — MARGINALIA INK' : 'FOLIO I — SURVEY OF THEODOLITES',
+      subtitle:
+        idx === 2
+          ? 'Vanishing ink platforms & smudging lasers active'
+          : 'Align brass scopes to bridge the chasm to the Colophon',
+      timer: 0,
+      maxTimer: 2.2,
+    };
+  }
+
+  window.loadLevel = loadLevel;
+
   window.addEventListener('keydown', (evt) => {
     if (evt.code === 'KeyR') {
-      if (gameState.level === 2) initLevel2();
-      else initLevel1();
+      loadLevel(gameState.level);
     } else if (evt.code === 'Digit1') {
-      initLevel1();
+      loadLevel(1);
     } else if (evt.code === 'Digit2') {
-      initLevel2();
+      loadLevel(2);
     } else if (evt.code === 'Space') {
       evt.preventDefault();
       spawnScribeToken();
