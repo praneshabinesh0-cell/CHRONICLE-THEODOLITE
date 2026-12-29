@@ -1788,6 +1788,57 @@
     }
   }
 
+  function updateBanner(dt) {
+    if (!gameState.banner) return;
+    gameState.banner.timer += dt;
+    if (gameState.banner.timer >= gameState.banner.maxTimer) {
+      gameState.banner = null;
+    }
+  }
+
+  function drawBannerOverlay(target) {
+    const b = gameState.banner;
+    if (!b) return;
+
+    const progress = b.timer / b.maxTimer;
+    let alpha = 1;
+    if (progress < 0.15) alpha = progress / 0.15;
+    else if (progress > 0.7) alpha = (1 - progress) / 0.3;
+    alpha = Math.max(0, Math.min(1, alpha));
+
+    target.save();
+    target.globalAlpha = alpha;
+
+    const bw = 560;
+    const bh = 92;
+    const bx = BASE_WIDTH / 2 - bw / 2;
+    const by = 128;
+
+    target.fillStyle = PALETTE.vellum;
+    target.strokeStyle = PALETTE.burntUmber;
+    target.lineWidth = 3;
+    target.beginPath();
+    target.roundRect(bx, by, bw, bh, 6);
+    target.fill();
+    target.stroke();
+
+    target.strokeStyle = PALETTE.gold;
+    target.lineWidth = 1.5;
+    target.strokeRect(bx + 6, by + 6, bw - 12, bh - 12);
+
+    target.textAlign = 'center';
+    target.textBaseline = 'middle';
+    target.fillStyle = PALETTE.burntUmber;
+    target.font = 'bold 22px Georgia, "Times New Roman", serif';
+    target.fillText(b.title, BASE_WIDTH / 2, by + 35);
+
+    target.fillStyle = PALETTE.sepiaTint;
+    target.font = 'italic 13px Georgia, "Times New Roman", serif';
+    target.fillText(b.subtitle, BASE_WIDTH / 2, by + 64);
+
+    target.restore();
+  }
+
   function render(timeSec = 0) {
     ctx.clearRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
     ctx.drawImage(parchmentCanvas, 0, 0);
@@ -1805,11 +1856,13 @@
     drawSmudgeParticles(ctx);
     drawScribeTokens(ctx);
     drawInkHudGauge(ctx, timeSec);
+    drawBannerOverlay(ctx);
     drawEndOverlay(ctx);
   }
 
   function update(dt) {
     const clampedDt = Math.min(dt, 0.05);
+    updateBanner(clampedDt);
     updateMarginaliaInk(clampedDt);
     updateConveyorBelts(clampedDt);
     updateSmudgeParticles(clampedDt);
@@ -1831,7 +1884,7 @@
   });
 
   // Boot
-  initLevel1();
+  loadLevel(1);
   buildParchmentTexture();
   configureCanvasResolution();
   requestAnimationFrame(loop);
