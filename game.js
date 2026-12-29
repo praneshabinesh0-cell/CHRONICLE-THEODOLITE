@@ -14,14 +14,80 @@
     umberSoft: 'rgba(44, 30, 22, 0.45)',
     umberFaint: 'rgba(44, 30, 22, 0.14)',
     sepiaTint: '#6B4F3A',
+    gold: '#D4AF37',
+    goldBright: '#F6DC7D',
+    goldDark: '#8C6A1A',
+    brassLight: '#E1C16E',
+    brassMid: '#B88D38',
+    brassDark: '#6A4D18',
+    lensBlue: '#5D8AA8',
+    lockedGlow: 'rgba(212, 175, 55, 0.55)',
   };
+
+  const CLICK_INCREMENT_RAD = Math.PI / 12; // 15 degrees per click
+  const LOCK_TOLERANCE_RAD = 0.085; // ~4.8 degrees tolerance
+  const DRAG_THRESHOLD_PX = 6;
+  const THEODOLITE_HIT_RADIUS = 44;
 
   // Core game state object
   const gameState = {
     level: 1,
     activationCount: 0,
     gameState: 'PLAYING',
+    theodolites: [],
+    astrolabeSeals: [],
   };
+
+  // Level 1 layout: brass surveying theodolites & glowing gold astrolabe seals
+  function initLevel1() {
+    gameState.level = 1;
+    gameState.activationCount = 0;
+    gameState.gameState = 'PLAYING';
+
+    gameState.astrolabeSeals = [
+      { id: 'S1', x: 640, y: 200, radius: 34, isLocked: false, label: 'ZENITH' },
+      { id: 'S2', x: 960, y: 390, radius: 34, isLocked: false, label: 'SOLSTICE' },
+      { id: 'S3', x: 320, y: 390, radius: 34, isLocked: false, label: 'EQUINOX' },
+    ];
+
+    gameState.theodolites = [
+      {
+        id: 'T1',
+        x: 420,
+        y: 530,
+        radius: 30,
+        angle: -Math.PI * 0.72, // start misaligned
+        targetSealId: 'S1',
+        isLocked: false,
+        hovered: false,
+        pulse: 0,
+      },
+      {
+        id: 'T2',
+        x: 640,
+        y: 530,
+        radius: 30,
+        angle: -Math.PI * 0.2,
+        targetSealId: 'S2',
+        isLocked: false,
+        hovered: false,
+        pulse: 0,
+      },
+      {
+        id: 'T3',
+        x: 860,
+        y: 530,
+        radius: 30,
+        angle: -Math.PI * 0.85,
+        targetSealId: 'S3',
+        isLocked: false,
+        hovered: false,
+        pulse: 0,
+      },
+    ];
+
+    evaluateLocks();
+  }
 
   // Expose for inspection / future phase hooks
   window.CHRONICLE_STATE = gameState;
