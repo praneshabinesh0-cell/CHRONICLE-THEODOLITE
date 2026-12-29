@@ -202,6 +202,61 @@
    * Level 9 setup (Phase 25): Dynamic Ink Expansion.
    * Select marginalia ink blots expand live as inkOpacity shifts.
    */
+  /**
+   * Level 10 setup (Phase 28): Finale Architecture.
+   * Combines three theodolites, shutters, patrolling doodles, reversing conveyors, prism, and ink decay.
+   */
+  function initLevel10() {
+    initLevel9();
+    gameState.level = 10;
+    gameState.inkOpacity = 1.0;
+    gameState.hazardState = 'STABLE';
+    gameState.waveQuota = 2;
+    gameState.waveSpawned = 0;
+    gameState.waveArrived = 0;
+    gameState.waveSpawnInterval = 2.6;
+    gameState.spawnTimer = 0.8;
+    gameState.prisms = [
+      { id: 'P1', x: 820, y: 260, radius: 22, normalAngle: Math.PI * 0.72, label: 'PRISM' },
+    ];
+    gameState.doodles = [
+      {
+        id: 'D1',
+        type: 'dragon',
+        startX: 320,
+        endX: 600,
+        y: 255,
+        x: 320,
+        speed: 62,
+        dir: 1,
+        radius: 18,
+        animPhase: 0,
+        pauseTimer: 0,
+        pauseDuration: 1.2,
+      },
+      {
+        id: 'D2',
+        type: 'snail',
+        startX: 700,
+        endX: 980,
+        y: 432,
+        x: 700,
+        speed: 30,
+        dir: 1,
+        radius: 15,
+        animPhase: 0,
+        pauseTimer: 0,
+        pauseDuration: 1.4,
+      },
+    ];
+    gameState.conveyorBelts = [
+      { id: 'B1', x: 390, y: 452, w: 165, h: 16, dir: 1, speed: 42, phase: 0 },
+      { id: 'B2', x: 575, y: 452, w: 165, h: 16, dir: 1, speed: 42, phase: 0 },
+      { id: 'B3', x: 910, y: 452, w: 165, h: 16, dir: -1, speed: 42, phase: 0 },
+    ];
+    evaluateLocks();
+  }
+
   function initLevel9() {
     initLevel2();
     gameState.level = 9;
@@ -2290,8 +2345,10 @@
 
   function loadLevel(levelIndex) {
     const idx =
-      levelIndex === 9
-        ? 9
+      levelIndex === 10
+        ? 10
+        : levelIndex === 9
+          ? 9
         : levelIndex === 8
           ? 8
           : levelIndex === 5
@@ -2313,7 +2370,9 @@
     gameState.smudgeParticles = [];
     gameState.viaductSegments = [];
 
-    if (idx === 9) {
+    if (idx === 10) {
+      initLevel10();
+    } else if (idx === 9) {
       initLevel9();
     } else if (idx === 8) {
       initLevel8();
@@ -2378,6 +2437,8 @@
       loadLevel(8);
     } else if (evt.code === 'Digit9') {
       loadLevel(9);
+    } else if (evt.code === 'Digit0') {
+      loadLevel(10);
     } else if (evt.code === 'Space') {
       evt.preventDefault();
       spawnScribeToken();
@@ -2706,6 +2767,66 @@
     }
   }
 
+  // Phase 27: Pre-allocated object pool for drifting gold dust along active laser viaducts
+  const GOLD_DUST_POOL_SIZE = 48;
+  const goldDustPool = Array.from({ length: GOLD_DUST_POOL_SIZE }, () => ({
+    active: false,
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    r: 1.5,
+    life: 0,
+    maxLife: 1,
+  }));
+
+  function updateGoldDust(dt) {
+    const segs = gameState.viaductSegments;
+    let spawnedThisTick = 0;
+
+    for (let i = 0; i < goldDustPool.length; i++) {
+      const p = goldDustPool[i];
+      if (!p.active) {
+        if (segs.length > 0 && spawnedThisTick < 2 && Math.random() < 0.35) {
+          const seg = segs[Math.floor(Math.random() * segs.length)];
+          const t = Math.random();
+          p.active = true;
+          p.x = seg.x1 + (seg.x2 - seg.x1) * t;
+          p.y = seg.y1 + (seg.y2 - seg.y1) * t;
+          p.vx = (Math.random() - 0.5) * 14;
+          p.vy = -12 - Math.random() * 18;
+          p.r = 1.2 + Math.random() * 1.8;
+          p.life = 0;
+          p.maxLife = 0.8 + Math.random() * 0.7;
+          spawnedThisTick++;
+        }
+        continue;
+      }
+
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        p.active = false;
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+  }
+
+  function drawGoldDust(target) {
+    target.save();
+    for (let i = 0; i < goldDustPool.length; i++) {
+      const p = goldDustPool[i];
+      if (!p.active) continue;
+      const alpha = (1 - p.life / p.maxLife) * 0.75;
+      target.fillStyle = `rgba(246, 220, 125, ${alpha.toFixed(3)})`;
+      target.beginPath();
+      target.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      target.fill();
+    }
+    target.restore();
+  }
+
   function render(timeSec = 0) {
     ctx.clearRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
     ctx.save();
@@ -2729,6 +2850,7 @@
     drawAstrolabeSeals(ctx, timeSec);
     drawTheodolites(ctx, timeSec);
     drawSmudgeParticles(ctx);
+    drawGoldDust(ctx);
     drawDoodles(ctx);
     drawScribeTokens(ctx);
     drawCallouts(ctx);
@@ -2747,6 +2869,7 @@
     updateConveyorBelts(clampedDt);
     updateDoodles(clampedDt);
     updateSmudgeParticles(clampedDt);
+    updateGoldDust(clampedDt);
     updateScribeTokens(clampedDt);
   }
 
