@@ -118,6 +118,61 @@
   /**
    * Level 2 setup: adds slowly fading marginalia ink blots & vines.
    */
+  /**
+   * Level 3 setup (Phase 11): Twin Theodolite Chain.
+   * Theodolite A feeds a Relay Astrolabe that powers Theodolite B.
+   */
+  function initLevel3() {
+    initLevel1();
+    gameState.level = 3;
+    gameState.inkOpacity = 1.0;
+    gameState.hazardState = 'STABLE';
+    gameState.marginaliaInk = [];
+    gameState.inkPlatforms = [];
+    gameState.obstacles = [
+      { id: 'O1', x: 640, y: 265, radius: 22, label: 'PILLAR' },
+    ];
+    gameState.astrolabeSeals = [
+      { id: 'RELAY', x: 640, y: 400, radius: 34, isLocked: false, isRelay: true, label: 'RELAY' },
+      { id: 'GOAL', x: 990, y: 390, radius: 34, isLocked: false, isRelay: false, label: 'ZENITH' },
+    ];
+    gameState.theodolites = [
+      {
+        id: 'TA',
+        x: 340,
+        y: 520,
+        radius: 30,
+        angle: -Math.PI * 0.65,
+        targetSealId: 'RELAY',
+        isLocked: false,
+        powered: true,
+        hovered: false,
+        pulse: 0,
+        rayHit: null,
+      },
+      {
+        id: 'TB',
+        x: 640,
+        y: 520,
+        radius: 30,
+        angle: -Math.PI * 0.35,
+        targetSealId: 'GOAL',
+        requiresRelayId: 'RELAY',
+        isLocked: false,
+        powered: false,
+        hovered: false,
+        pulse: 0,
+        rayHit: null,
+      },
+    ];
+    gameState.conveyorBelts = [
+      { id: 'B1', x: 420, y: 452, w: 150, h: 16, dir: 1, speed: 58, phase: 0 },
+      { id: 'B2', x: 590, y: 452, w: 150, h: 16, dir: 1, speed: 58, phase: 0 },
+      { id: 'B3', x: 920, y: 452, w: 150, h: 16, dir: -1, speed: 58, phase: 0 },
+    ];
+    evaluateLocks();
+  }
+
   function initLevel2() {
     initLevel1();
     gameState.level = 2;
@@ -393,7 +448,7 @@
 
     target.textAlign = 'right';
     target.fillText(
-      `ACTIVATIONS: ${gameState.activationCount}   |   STATE: ${gameState.gameState}`,
+      `REVERSAL: ${gameState.activationCount}/3   |   STATE: ${gameState.gameState}`,
       BASE_WIDTH - 54,
       74
     );
@@ -603,7 +658,10 @@
     const newViaducts = [];
     let lockedTotal = 0;
 
+    // Pass 1: evaluate unchained / primary theodolites first so relays can power downstream scopes
     for (const t of gameState.theodolites) {
+      if (t.requiresRelayId) continue;
+      t.powered = true;
       const hit = castTheodoliteRay(t);
       t.rayHit = hit;
 
@@ -614,7 +672,39 @@
         seal.isLocked = true;
         lockedTotal++;
 
-        // Walkable laser viaduct bridge collision segment
+        newViaducts.push({
+          id: `V-${t.id}-${seal.id}`,
+          theodoliteId: t.id,
+          sealId: seal.id,
+          x1: hit.originX,
+          y1: hit.originY,
+          x2: seal.x,
+          y2: seal.y,
+          angle: t.angle,
+          halfWidth: 10,
+          walkable: true,
+        });
+      } else {
+        t.isLocked = false;
+        t.lockedSealId = null;
+      }
+    }
+
+    // Pass 2: evaluate chained theodolites gated by a relay astrolabe
+    for (const t of gameState.theodolites) {
+      if (!t.requiresRelayId) continue;
+      const relay = gameState.astrolabeSeals.find((s) => s.id === t.requiresRelayId);
+      t.powered = Boolean(relay && relay.isLocked);
+      const hit = castTheodoliteRay(t);
+      t.rayHit = hit;
+
+      if (t.powered && hit.hitType === 'seal' && hit.hitEntity) {
+        const seal = hit.hitEntity;
+        t.isLocked = true;
+        t.lockedSealId = seal.id;
+        seal.isLocked = true;
+        lockedTotal++;
+
         newViaducts.push({
           id: `V-${t.id}-${seal.id}`,
           theodoliteId: t.id,
@@ -1608,7 +1698,7 @@
     target.font = '9px Georgia, "Times New Roman", serif';
     target.textAlign = 'left';
     target.fillStyle = PALETTE.umberSoft;
-    target.fillText('[1] LVL 1   [2] LVL 2', barX, y + 60);
+    target.fillText('[1] L1  [2] L2  [3] L3', barX, y + 60);
 
     target.restore();
   }
@@ -1618,7 +1708,7 @@
    * Resets activationCount, theodolites, conveyorBelts, inkOpacity, and active tokens.
    */
   function loadLevel(levelIndex) {
-    const idx = levelIndex === 2 ? 2 : 1;
+    const idx = levelIndex === 3 ? 3 : levelIndex === 2 ? 2 : 1;
 
     // Reset transient state before building the target level
     gameState.activationCount = 0;
@@ -1628,18 +1718,27 @@
     gameState.smudgeParticles = [];
     gameState.viaductSegments = [];
 
-    if (idx === 2) {
+    if (idx === 3) {
+      initLevel3();
+    } else if (idx === 2) {
       initLevel2();
     } else {
       initLevel1();
     }
 
     gameState.banner = {
-      title: idx === 2 ? 'FOLIO II — MARGINALIA INK' : 'FOLIO I — SURVEY OF THEODOLITES',
+      title:
+        idx === 3
+          ? 'FOLIO III — TWIN THEODOLITE CHAIN'
+          : idx === 2
+            ? 'FOLIO II — MARGINALIA INK'
+            : 'FOLIO I — SURVEY OF THEODOLITES',
       subtitle:
-        idx === 2
-          ? 'Vanishing ink platforms & smudging lasers active'
-          : 'Align brass scopes to bridge the chasm to the Colophon',
+        idx === 3
+          ? 'Align TA to the Relay Astrolabe to power TB'
+          : idx === 2
+            ? 'Vanishing ink platforms & smudging lasers active'
+            : 'Align brass scopes to bridge the chasm to the Colophon',
       timer: 0,
       maxTimer: 2.2,
     };
@@ -1654,6 +1753,8 @@
       loadLevel(1);
     } else if (evt.code === 'Digit2') {
       loadLevel(2);
+    } else if (evt.code === 'Digit3') {
+      loadLevel(3);
     } else if (evt.code === 'Space') {
       evt.preventDefault();
       spawnScribeToken();
