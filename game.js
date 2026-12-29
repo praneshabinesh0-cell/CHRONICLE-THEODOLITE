@@ -35,11 +35,17 @@
   const SCRIBE_RADIUS = 10;
   const CHASM_BOTTOM_Y = BASE_HEIGHT - 36;
 
+  // Phase 6 marginalia ink constants
+  const INK_DECAY_RATE = 0.032; // per second in Level 2
+
   // Core game state object
   const gameState = {
     level: 1,
     activationCount: 0,
     gameState: 'PLAYING', // 'PLAYING' | 'WIN' | 'FAIL'
+    inkOpacity: 1.0, // 1.0 -> 0.0
+    hazardState: 'STABLE', // 'STABLE' | 'FADING' | 'CRITICAL' | 'DRIED'
+    marginaliaInk: [], // ink blots & curling vines in Level 2
     theodolites: [],
     astrolabeSeals: [],
     obstacles: [],
@@ -50,11 +56,80 @@
     spawnTimer: 0,
   };
 
+  function getHazardState(opacity) {
+    if (opacity <= 0.02) return 'DRIED';
+    if (opacity < 0.3) return 'CRITICAL';
+    if (opacity < 0.7) return 'FADING';
+    return 'STABLE';
+  }
+
+  /**
+   * Generates deterministic marginalia ink blots and vines for Level 2.
+   */
+  function generateMarginaliaInk() {
+    const rand = mulberry32(2208);
+    const items = [];
+
+    // Ink blots clustered around the margins and near the folio border
+    const blotSpots = [
+      [110, 145, 22], [160, 128, 13], [1165, 148, 25], [1120, 195, 14],
+      [96, 565, 28], [150, 610, 16], [1175, 575, 24], [1110, 615, 15],
+      [485, 140, 16], [805, 148, 18], [640, 632, 20],
+    ];
+    for (const [bx, by, br] of blotSpots) {
+      const lobes = [];
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2 + rand() * 0.6;
+        const dist = br * (0.45 + rand() * 0.45);
+        lobes.push({ dx: Math.cos(a) * dist, dy: Math.sin(a) * dist, r: br * (0.3 + rand() * 0.35) });
+      }
+      items.push({ type: 'blot', x: bx, y: by, r: br, lobes });
+    }
+
+    // Marginalia curling vines growing inward from the left & right edges
+    const vineSeeds = [
+      { x: 42, y: 185, dir: 1, len: 130 },
+      { x: 42, y: 505, dir: 1, len: 145 },
+      { x: BASE_WIDTH - 42, y: 195, dir: -1, len: 135 },
+      { x: BASE_WIDTH - 42, y: 515, dir: -1, len: 140 },
+    ];
+    for (const vs of vineSeeds) {
+      const pts = [];
+      const steps = 10;
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        pts.push({
+          x: vs.x + vs.dir * t * vs.len,
+          y: vs.y + Math.sin(t * Math.PI * 2.4) * (18 + rand() * 14),
+        });
+      }
+      items.push({ type: 'vine', points: pts });
+    }
+
+    return items;
+  }
+
+  /**
+   * Level 2 setup: adds slowly fading marginalia ink blots & vines.
+   */
+  function initLevel2() {
+    initLevel1();
+    gameState.level = 2;
+    gameState.inkOpacity = 1.0;
+    gameState.hazardState = 'STABLE';
+    gameState.marginaliaInk = generateMarginaliaInk();
+    gameState.obstacles.push({ id: 'O3', x: 640, y: 345, radius: 20, label: 'BLOT' });
+    evaluateLocks();
+  }
+
   // Level 1 layout: brass surveying theodolites, astrolabe seals & stone monolith obstacles
   function initLevel1() {
     gameState.level = 1;
     gameState.activationCount = 0;
     gameState.gameState = 'PLAYING';
+    gameState.inkOpacity = 1.0;
+    gameState.hazardState = 'STABLE';
+    gameState.marginaliaInk = [];
     gameState.viaductSegments = [];
     gameState.scribeTokens = [];
     gameState.spawnTimer = 0.8;
@@ -1236,9 +1311,173 @@
     target.restore();
   }
 
+  function updateMarginaliaInk(dt) {
+    if (gameState.level !== 2 || gameState.gameState !== 'PLAYING') return;
+    gameState.inkOpacity = Math.max(0, gameState.inkOpacity - INK_DECAY_RATE * dt);
+    gameState.hazardState = getHazardState(gameState.inkOpacity);
+  }
+
+  /**
+   * Draws marginalia ink blots and curling vines fading with gameState.inkOpacity.
+   */
+  function drawMarginaliaInk(target) {
+    if (gameState.level !== 2 || gameState.inkOpacity <= 0.005) return;
+
+    target.save();
+    target.globalAlpha = gameState.inkOpacity;
+
+    for (const item of gameState.marginaliaInk) {
+      if (item.type === 'blot') {
+        target.fillStyle = PALETTE.burntUmber;
+        target.beginPath();
+        target.arc(item.x, item.y, item.r * 0.85, 0, Math.PI * 2);
+        target.fill();
+        for (const l of item.lobes) {
+          target.beginPath();
+          target.arc(item.x + l.dx, item.y + l.dy, l.r, 0, Math.PI * 2);
+          target.fill();
+        }
+      } else if (item.type === 'vine') {
+        target.strokeStyle = '#332218';
+        target.lineWidth = 3.2;
+        target.lineCap = 'round';
+        target.beginPath();
+        item.points.forEach((p, idx) => {
+          if (idx === 0) target.moveTo(p.x, p.y);
+          else target.lineTo(p.x, p.y);
+        });
+        target.stroke();
+
+        // Small ink leaves along the vine
+        target.fillStyle = '#3B281C';
+        for (let i = 1; i < item.points.length - 1; i += 2) {
+          const p = item.points[i];
+          const side = i % 4 === 1 ? -1 : 1;
+          target.beginPath();
+          target.ellipse(p.x, p.y + side * 8, 7, 3.2, side * 0.5, 0, Math.PI * 2);
+          target.fill();
+        }
+      }
+    }
+
+    target.restore();
+  }
+
+  /**
+   * Draws the corner Quill / Hourglass HUD meter showing remaining ink saturation
+   * and the active hazard state badge.
+   */
+  function drawInkHudGauge(target, timeSec) {
+    const x = 52;
+    const y = BASE_HEIGHT - 134;
+    const w = 158;
+    const h = 76;
+
+    const pct = Math.round(gameState.inkOpacity * 100);
+    const hazard = gameState.hazardState;
+    const hazardColor =
+      hazard === 'DRIED'
+        ? '#6E5A4F'
+        : hazard === 'CRITICAL'
+          ? '#9E2A22'
+          : hazard === 'FADING'
+            ? '#B57B1E'
+            : '#3D5A3D';
+
+    target.save();
+
+    // Parchment placard frame
+    target.fillStyle = 'rgba(244, 235, 208, 0.92)';
+    target.strokeStyle = PALETTE.burntUmber;
+    target.lineWidth = 2;
+    target.beginPath();
+    target.roundRect(x, y, w, h, 5);
+    target.fill();
+    target.stroke();
+
+    // Mini hourglass icon on left
+    const hx = x + 24;
+    const hy = y + h / 2;
+    target.strokeStyle = PALETTE.burntUmber;
+    target.lineWidth = 1.8;
+    target.beginPath();
+    target.moveTo(hx - 10, hy - 18);
+    target.lineTo(hx + 10, hy - 18);
+    target.lineTo(hx + 2, hy);
+    target.lineTo(hx + 10, hy + 18);
+    target.lineTo(hx - 10, hy + 18);
+    target.lineTo(hx - 2, hy);
+    target.closePath();
+    target.stroke();
+
+    // Ink fill inside hourglass (drains from top bulb to bottom bulb)
+    const topH = 14 * gameState.inkOpacity;
+    const botH = 14 * (1 - gameState.inkOpacity);
+    target.fillStyle = PALETTE.burntUmber;
+    if (topH > 0.5) {
+      target.beginPath();
+      target.moveTo(hx - 7 * gameState.inkOpacity, hy - topH - 1);
+      target.lineTo(hx + 7 * gameState.inkOpacity, hy - topH - 1);
+      target.lineTo(hx, hy - 1);
+      target.closePath();
+      target.fill();
+    }
+    if (botH > 0.5) {
+      target.beginPath();
+      target.moveTo(hx - 8, hy + 17);
+      target.lineTo(hx + 8, hy + 17);
+      target.lineTo(hx + 8 * (1 - gameState.inkOpacity), hy + 17 - botH);
+      target.lineTo(hx - 8 * (1 - gameState.inkOpacity), hy + 17 - botH);
+      target.closePath();
+      target.fill();
+    }
+
+    // Labels
+    target.fillStyle = PALETTE.burntUmber;
+    target.font = 'bold 10px Georgia, "Times New Roman", serif';
+    target.textAlign = 'left';
+    target.textBaseline = 'top';
+    target.fillText('INK SATURATION', x + 46, y + 11);
+
+    // Ink bar track
+    const barX = x + 46;
+    const barY = y + 27;
+    const barW = 98;
+    const barH = 10;
+    target.fillStyle = 'rgba(44, 30, 22, 0.16)';
+    target.fillRect(barX, barY, barW, barH);
+    target.fillStyle = hazard === 'CRITICAL' && Math.sin(timeSec * 8) > 0 ? '#9E2A22' : PALETTE.burntUmber;
+    target.fillRect(barX, barY, barW * gameState.inkOpacity, barH);
+    target.strokeStyle = PALETTE.burntUmber;
+    target.lineWidth = 1;
+    target.strokeRect(barX, barY, barW, barH);
+
+    // Numeric percentage + active hazard state badge
+    target.font = 'bold 11px Georgia, "Times New Roman", serif';
+    target.fillStyle = PALETTE.burntUmber;
+    target.fillText(`${pct}%`, barX, y + 46);
+
+    target.textAlign = 'right';
+    target.fillStyle = hazardColor;
+    target.fillText(hazard, barX + barW, y + 46);
+
+    // Level hint
+    target.font = '9px Georgia, "Times New Roman", serif';
+    target.textAlign = 'left';
+    target.fillStyle = PALETTE.umberSoft;
+    target.fillText('[1] LVL 1   [2] LVL 2', barX, y + 60);
+
+    target.restore();
+  }
+
   window.addEventListener('keydown', (evt) => {
     if (evt.code === 'KeyR') {
+      if (gameState.level === 2) initLevel2();
+      else initLevel1();
+    } else if (evt.code === 'Digit1') {
       initLevel1();
+    } else if (evt.code === 'Digit2') {
+      initLevel2();
     } else if (evt.code === 'Space') {
       evt.preventDefault();
       spawnScribeToken();
@@ -1248,6 +1487,7 @@
   function render(timeSec = 0) {
     ctx.clearRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
     ctx.drawImage(parchmentCanvas, 0, 0);
+    drawMarginaliaInk(ctx);
     drawBorders(ctx);
     drawHeaderAndStatus(ctx);
     drawSightlines(ctx, timeSec);
@@ -1257,11 +1497,14 @@
     drawAstrolabeSeals(ctx, timeSec);
     drawTheodolites(ctx, timeSec);
     drawScribeTokens(ctx);
+    drawInkHudGauge(ctx, timeSec);
     drawEndOverlay(ctx);
   }
 
   function update(dt) {
-    updateScribeTokens(Math.min(dt, 0.05));
+    const clampedDt = Math.min(dt, 0.05);
+    updateMarginaliaInk(clampedDt);
+    updateScribeTokens(clampedDt);
   }
 
   let lastTime = performance.now();
