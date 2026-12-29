@@ -37,6 +37,7 @@
 
   // Phase 6 marginalia ink constants
   const INK_DECAY_RATE = 0.032; // per second in Level 2
+  const INK_BLOCK_OPACITY_THRESHOLD = 0.08;
 
   // Core game state object
   const gameState = {
@@ -46,6 +47,7 @@
     inkOpacity: 1.0, // 1.0 -> 0.0
     hazardState: 'STABLE', // 'STABLE' | 'FADING' | 'CRITICAL' | 'DRIED'
     marginaliaInk: [], // ink blots & curling vines in Level 2
+    smudgeParticles: [], // smoky ink smudge particles where lasers hit ink
     theodolites: [],
     astrolabeSeals: [],
     obstacles: [],
@@ -130,6 +132,7 @@
     gameState.inkOpacity = 1.0;
     gameState.hazardState = 'STABLE';
     gameState.marginaliaInk = [];
+    gameState.smudgeParticles = [];
     gameState.viaductSegments = [];
     gameState.scribeTokens = [];
     gameState.spawnTimer = 0.8;
