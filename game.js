@@ -66,6 +66,10 @@
     dropCap: null,
     colophonSeal: null,
     spawnTimer: 0,
+    waveQuota: 1, // Phase 20 multi-token wave quota
+    waveSpawned: 0,
+    waveArrived: 0,
+    waveSpawnInterval: 2.2,
     banner: null, // Phase 10 parchment folio transition banner
     shakeIntensity: 0, // Phase 19 micro shake
     callouts: [], // Phase 19 floating parchment-gold callouts
@@ -185,6 +189,20 @@
   /**
    * Level 4 setup (Phase 16): Patrolling Marginalia Doodles (dragons & snails).
    */
+  /**
+   * Level 5 setup (Phase 20): Multi-Token Waves.
+   * Staggered scribe token spawns requiring sustained conveyor & viaduct synchronization.
+   */
+  function initLevel5() {
+    initLevel4();
+    gameState.level = 5;
+    gameState.waveQuota = 3;
+    gameState.waveSpawned = 0;
+    gameState.waveArrived = 0;
+    gameState.waveSpawnInterval = 2.2;
+    gameState.spawnTimer = 0.6;
+  }
+
   function initLevel4() {
     initLevel3();
     gameState.level = 4;
@@ -308,6 +326,9 @@
     gameState.viaductSegments = [];
     gameState.scribeTokens = [];
     gameState.spawnTimer = 0.8;
+    gameState.waveQuota = 1;
+    gameState.waveSpawned = 0;
+    gameState.waveArrived = 0;
 
     // Illuminated drop-cap spawner on left side of folio
     gameState.dropCap = {
@@ -1418,14 +1439,16 @@
   function updateScribeTokens(dt) {
     if (gameState.gameState !== 'PLAYING') return;
 
-    // Auto-spawn a scribe token shortly after boot so Phase 4 is immediately active
-    if (gameState.scribeTokens.length === 0) {
+    // Staggered spawning: single token in L1-L4, multi-token wave in L5
+    if (gameState.waveSpawned < gameState.waveQuota) {
       gameState.spawnTimer -= dt;
       if (gameState.spawnTimer <= 0) {
         spawnScribeToken();
+        gameState.waveSpawned++;
+        gameState.spawnTimer = gameState.waveSpawnInterval;
       }
-      return;
     }
+    if (gameState.scribeTokens.length === 0) return;
 
     const platforms = [gameState.dropCap.platform, gameState.colophonSeal.platform];
 
@@ -1488,14 +1511,19 @@
 
       token.state = supported ? 'WALKING' : 'FALLING';
 
-      // 3. Check WIN at Colophon Seal
+      // 3. Check WIN at Colophon Seal (respects Phase 20 waveQuota)
       const col = gameState.colophonSeal;
       if (Math.hypot(token.x - col.x, token.y - col.y) <= col.radius + token.radius) {
         token.state = 'WIN';
         token.vx = 0;
         token.vy = 0;
-        gameState.gameState = 'WIN';
-        return;
+        gameState.waveArrived++;
+        spawnCallout(col.x, col.y - 34, `${gameState.waveArrived}/${gameState.waveQuota} ARRIVED`, PALETTE.goldDark);
+        if (gameState.waveArrived >= gameState.waveQuota) {
+          gameState.gameState = 'WIN';
+          return;
+        }
+        continue;
       }
 
       // 4. Check FAIL at chasm bottom
@@ -2055,7 +2083,16 @@
   }
 
   function loadLevel(levelIndex) {
-    const idx = levelIndex === 4 ? 4 : levelIndex === 3 ? 3 : levelIndex === 2 ? 2 : 1;
+    const idx =
+      levelIndex === 5
+        ? 5
+        : levelIndex === 4
+          ? 4
+          : levelIndex === 3
+            ? 3
+            : levelIndex === 2
+              ? 2
+              : 1;
 
     // Reset transient state before building the target level
     gameState.activationCount = 0;
@@ -2066,7 +2103,9 @@
     gameState.smudgeParticles = [];
     gameState.viaductSegments = [];
 
-    if (idx === 4) {
+    if (idx === 5) {
+      initLevel5();
+    } else if (idx === 4) {
       initLevel4();
     } else if (idx === 3) {
       initLevel3();
@@ -2078,21 +2117,25 @@
 
     gameState.banner = {
       title:
-        idx === 4
-          ? 'FOLIO IV — MARGINALIA DOODLES'
-          : idx === 3
-            ? 'FOLIO III — TWIN THEODOLITE CHAIN'
-            : idx === 2
-              ? 'FOLIO II — MARGINALIA INK'
-              : 'FOLIO I — SURVEY OF THEODOLITES',
+        idx === 5
+          ? 'FOLIO V — MULTI-TOKEN WAVES'
+          : idx === 4
+            ? 'FOLIO IV — MARGINALIA DOODLES'
+            : idx === 3
+              ? 'FOLIO III — TWIN THEODOLITE CHAIN'
+              : idx === 2
+                ? 'FOLIO II — MARGINALIA INK'
+                : 'FOLIO I — SURVEY OF THEODOLITES',
       subtitle:
-        idx === 4
-          ? 'Patrolling margin dragons & snails haunt the folio'
-          : idx === 3
-            ? 'Align TA to the Relay Astrolabe to power TB'
-            : idx === 2
-              ? 'Vanishing ink platforms & smudging lasers active'
-              : 'Align brass scopes to bridge the chasm to the Colophon',
+        idx === 5
+          ? 'Guide all 3 staggered scribe tokens to the Colophon Seal'
+          : idx === 4
+            ? 'Patrolling margin dragons & snails haunt the folio'
+            : idx === 3
+              ? 'Align TA to the Relay Astrolabe to power TB'
+              : idx === 2
+                ? 'Vanishing ink platforms & smudging lasers active'
+                : 'Align brass scopes to bridge the chasm to the Colophon',
       timer: 0,
       maxTimer: 2.2,
     };
@@ -2111,6 +2154,8 @@
       loadLevel(3);
     } else if (evt.code === 'Digit4') {
       loadLevel(4);
+    } else if (evt.code === 'Digit5') {
+      loadLevel(5);
     } else if (evt.code === 'Space') {
       evt.preventDefault();
       spawnScribeToken();
