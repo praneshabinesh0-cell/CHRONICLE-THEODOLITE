@@ -574,6 +574,34 @@
   }
 
   /**
+   * Phase 24: Reusable rotating brass escapement gear renderer.
+   */
+  function drawBrassGear(target, x, y, radius, teeth, angle, fill = PALETTE.brassMid) {
+    target.save();
+    target.translate(x, y);
+    target.rotate(angle);
+    target.fillStyle = fill;
+    target.strokeStyle = PALETTE.burntUmber;
+    target.lineWidth = 1.4;
+    target.beginPath();
+    for (let i = 0; i < teeth * 2; i++) {
+      const a = (i / (teeth * 2)) * Math.PI * 2;
+      const r = i % 2 === 0 ? radius + 3 : radius - 2;
+      if (i === 0) target.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else target.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    target.closePath();
+    target.fill();
+    target.stroke();
+    target.fillStyle = PALETTE.vellum;
+    target.beginPath();
+    target.arc(0, 0, radius * 0.35, 0, Math.PI * 2);
+    target.fill();
+    target.stroke();
+    target.restore();
+  }
+
+  /**
    * Draws burnt umber (#2C1E16) double border with corner brackets.
    */
   function drawBorders(target) {
@@ -637,9 +665,19 @@
     target.textAlign = 'left';
     target.fillText(`LEVEL: ${gameState.level}`, 54, 74);
 
-    // Phase 14: Top-margin 3-pip brass escapement gauge
+    // Phase 14: Top-margin 3-pip brass escapement gauge + Phase 24 rotating brass gear
     const isAiming = Boolean(dragState && dragState.target) || gameState.theodolites.some((t) => t.hovered);
     const isThirdMoveCrimson = gameState.activationCount >= 3 || (isAiming && gameState.activationCount === 2);
+    const gearAngle = gameState.activationCount * (Math.PI / 3);
+    drawBrassGear(
+      target,
+      BASE_WIDTH - 278,
+      74,
+      11,
+      8,
+      gearAngle,
+      isThirdMoveCrimson ? '#9E2A22' : PALETTE.brassMid
+    );
     const pipStartX = BASE_WIDTH - 248;
     const pipY = 74;
     for (let i = 0; i < 3; i++) {
@@ -2284,6 +2322,15 @@
     } else if (evt.code === 'Space') {
       evt.preventDefault();
       spawnScribeToken();
+    } else if (evt.code === 'ArrowLeft' || evt.code === 'ArrowRight') {
+      // Phase 24: Fine arrow-key aiming (±2.5°) alongside drag/click rotation
+      const targetScope =
+        gameState.theodolites.find((t) => t.hovered) || gameState.theodolites[0];
+      if (targetScope) {
+        const step = (evt.code === 'ArrowRight' ? 1 : -1) * (Math.PI / 72);
+        targetScope.angle = normalizeAngle(targetScope.angle + step);
+        evaluateLocks();
+      }
     }
   });
 
@@ -2299,6 +2346,20 @@
     for (const ip of gameState.inkPlatforms) {
       const left = ip.x - ip.w / 2;
       const top = ip.y - ip.h / 2;
+
+      // Phase 24: Faint palimpsest ghost layer behind every ink platform
+      target.save();
+      target.globalAlpha = 0.14;
+      target.strokeStyle = PALETTE.sepiaTint;
+      target.lineWidth = 1;
+      target.strokeRect(left - 2, top - 2, ip.w + 4, ip.h + 4);
+      target.beginPath();
+      for (let gx = left + 10; gx < left + ip.w - 10; gx += 18) {
+        target.moveTo(gx, top + ip.h / 2);
+        target.lineTo(gx + 10, top + ip.h / 2);
+      }
+      target.stroke();
+      target.restore();
 
       if (isSolid) {
         target.globalAlpha = gameState.inkOpacity;
@@ -2418,6 +2479,19 @@
       target.textBaseline = 'top';
       target.fillText(`${belt.id} ${dir > 0 ? '→' : '←'}`, belt.x, top + belt.h + 3);
       target.restore();
+    }
+    // Phase 24: Rotating brass escapement gear beside adjacent conveyor belts
+    if (gameState.conveyorBelts.length >= 2) {
+      const gearX = (gameState.conveyorBelts[0].x + gameState.conveyorBelts[1].x) / 2;
+      const gearY = gameState.conveyorBelts[0].y;
+      drawBrassGear(
+        target,
+        gearX,
+        gearY,
+        13,
+        10,
+        gameState.activationCount * (Math.PI / 3) + gameState.conveyorBelts[0].phase * 0.08
+      );
     }
   }
 
