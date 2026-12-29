@@ -454,6 +454,28 @@
     target.textAlign = 'left';
     target.fillText(`LEVEL: ${gameState.level}`, 54, 74);
 
+    // Phase 14: Top-margin 3-pip brass escapement gauge
+    const isAiming = Boolean(dragState && dragState.target) || gameState.theodolites.some((t) => t.hovered);
+    const isThirdMoveCrimson = gameState.activationCount >= 3 || (isAiming && gameState.activationCount === 2);
+    const pipStartX = BASE_WIDTH - 248;
+    const pipY = 74;
+    for (let i = 0; i < 3; i++) {
+      const px = pipStartX + i * 18;
+      const filled = i < gameState.activationCount;
+      const crimson = isThirdMoveCrimson && (i === 2 || filled);
+      target.beginPath();
+      target.arc(px, pipY, 6, 0, Math.PI * 2);
+      target.fillStyle = crimson
+        ? '#9E2A22'
+        : filled
+          ? PALETTE.gold
+          : 'rgba(44, 30, 22, 0.18)';
+      target.fill();
+      target.strokeStyle = crimson ? '#5E1510' : PALETTE.burntUmber;
+      target.lineWidth = 1.6;
+      target.stroke();
+    }
+
     target.textAlign = 'right';
     target.fillText(
       `REVERSAL: ${gameState.activationCount}/3   |   STATE: ${gameState.gameState}`,
@@ -985,16 +1007,21 @@
       target.save();
       target.translate(t.x, t.y);
 
-      // Hover or locked aura ring
+      // Hover, locked, or Phase 14 diegetic reversal ring
       if (isActive || t.isLocked) {
-        const ringColor = t.isLocked
-          ? `rgba(212, 175, 55, ${0.42 + 0.18 * Math.sin(timeSec * 4)})`
-          : 'rgba(184, 141, 56, 0.35)';
+        const willReverse = isActive && gameState.activationCount >= 2;
+        const ringColor = willReverse
+          ? `rgba(158, 42, 34, ${0.62 + 0.25 * Math.sin(timeSec * 8)})`
+          : t.isLocked
+            ? `rgba(212, 175, 55, ${0.42 + 0.18 * Math.sin(timeSec * 4)})`
+            : 'rgba(184, 141, 56, 0.45)';
         target.strokeStyle = ringColor;
-        target.lineWidth = t.isLocked ? 4 : 2.5;
+        target.lineWidth = willReverse ? 4.5 : t.isLocked ? 4 : 2.5;
+        target.setLineDash(willReverse ? [6, 4] : []);
         target.beginPath();
         target.arc(0, 0, t.radius + 11, 0, Math.PI * 2);
         target.stroke();
+        target.setLineDash([]);
       }
 
       // Tripod legs beneath base plate
