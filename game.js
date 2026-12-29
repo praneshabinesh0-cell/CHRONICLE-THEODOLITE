@@ -211,6 +211,16 @@
       { type: 'blot', x: 505, y: 310, r: 22, expandable: true, lobes: [] },
       { type: 'blot', x: 775, y: 310, r: 22, expandable: true, lobes: [] }
     );
+    // Phase 26: Moving ink platform for tight but fair two-beam relay timing
+    if (gameState.inkPlatforms.length >= 2) {
+      Object.assign(gameState.inkPlatforms[1], {
+        moving: true,
+        startX: 520,
+        endX: 760,
+        speed: 48,
+        dir: 1,
+      });
+    }
     evaluateLocks();
   }
 
@@ -1895,6 +1905,20 @@
     target.restore();
   }
 
+  function updateInkPlatforms(dt) {
+    for (const ip of gameState.inkPlatforms) {
+      if (!ip.moving) continue;
+      ip.x += ip.dir * ip.speed * dt;
+      if (ip.x >= ip.endX) {
+        ip.x = ip.endX;
+        ip.dir = -1;
+      } else if (ip.x <= ip.startX) {
+        ip.x = ip.startX;
+        ip.dir = 1;
+      }
+    }
+  }
+
   function updateMarginaliaInk(dt) {
     if ((gameState.level !== 2 && gameState.level !== 9) || gameState.gameState !== 'PLAYING') return;
     const prevOpacity = gameState.inkOpacity;
@@ -2719,6 +2743,7 @@
     updateBanner(clampedDt);
     updateEffects(clampedDt);
     updateMarginaliaInk(clampedDt);
+    updateInkPlatforms(clampedDt);
     updateConveyorBelts(clampedDt);
     updateDoodles(clampedDt);
     updateSmudgeParticles(clampedDt);
