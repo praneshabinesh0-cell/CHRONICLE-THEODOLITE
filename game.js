@@ -53,6 +53,8 @@
     hazardState: 'STABLE', // 'STABLE' | 'FADING' | 'CRITICAL' | 'DRIED'
     marginaliaInk: [], // ink blots & curling vines in Level 2
     inkPlatforms: [], // vanishing ink platforms whose solidity & alpha track inkOpacity
+    doodles: [], // Phase 16 patrolling marginalia doodles (dragons & snails)
+    patrolTime: 0,
     smudgeParticles: [], // smoky ink smudge particles where lasers hit ink
     theodolites: [],
     astrolabeSeals: [],
@@ -127,6 +129,43 @@
    * Level 3 setup (Phase 11): Twin Theodolite Chain.
    * Theodolite A feeds a Relay Astrolabe that powers Theodolite B.
    */
+  /**
+   * Level 4 setup (Phase 16): Patrolling Marginalia Doodles (dragons & snails).
+   */
+  function initLevel4() {
+    initLevel3();
+    gameState.level = 4;
+    gameState.patrolTime = 0;
+    gameState.inkOpacity = 1.0;
+    gameState.hazardState = 'STABLE';
+    gameState.doodles = [
+      {
+        id: 'D1',
+        type: 'dragon',
+        startX: 310,
+        endX: 610,
+        y: 250,
+        x: 310,
+        speed: 72,
+        dir: 1,
+        radius: 18,
+        animPhase: 0,
+      },
+      {
+        id: 'D2',
+        type: 'snail',
+        startX: 690,
+        endX: 980,
+        y: 432,
+        x: 690,
+        speed: 32,
+        dir: 1,
+        radius: 15,
+        animPhase: 0,
+      },
+    ];
+  }
+
   function initLevel3() {
     initLevel1();
     gameState.level = 3;
@@ -205,6 +244,8 @@
     gameState.hazardState = 'STABLE';
     gameState.marginaliaInk = [];
     gameState.inkPlatforms = [];
+    gameState.doodles = [];
+    gameState.patrolTime = 0;
     gameState.prisms = [];
     gameState.smudgeParticles = [];
     gameState.viaductSegments = [];
@@ -1798,18 +1839,126 @@
    * Phase 10: Centralized level loader & transition manager.
    * Resets activationCount, theodolites, conveyorBelts, inkOpacity, and active tokens.
    */
+  function updateDoodles(dt) {
+    if (gameState.level !== 4 || gameState.doodles.length === 0) return;
+    gameState.patrolTime += dt;
+
+    for (const d of gameState.doodles) {
+      d.animPhase += dt * (d.type === 'dragon' ? 7 : 3.5);
+      d.x += d.dir * d.speed * dt;
+      if (d.x >= d.endX) {
+        d.x = d.endX;
+        d.dir = -1;
+      } else if (d.x <= d.startX) {
+        d.x = d.startX;
+        d.dir = 1;
+      }
+    }
+  }
+
+  function drawDoodles(target) {
+    if (gameState.level !== 4 || gameState.doodles.length === 0) return;
+    if (gameState.inkOpacity <= 0.02) return;
+
+    target.save();
+    target.globalAlpha = gameState.inkOpacity;
+
+    for (const d of gameState.doodles) {
+      target.save();
+      target.translate(d.x, d.y);
+      target.scale(d.dir, 1);
+
+      if (d.type === 'dragon') {
+        const wingFlap = Math.sin(d.animPhase) * 12;
+        const bob = Math.cos(d.animPhase * 0.5) * 3;
+        target.translate(0, bob);
+
+        // Ink dragon wings
+        target.strokeStyle = PALETTE.burntUmber;
+        target.fillStyle = 'rgba(44, 30, 22, 0.72)';
+        target.lineWidth = 2;
+        target.beginPath();
+        target.moveTo(-4, -2);
+        target.quadraticCurveTo(-14, -18 - wingFlap, -2, -16 - wingFlap * 0.6);
+        target.quadraticCurveTo(6, -10, 4, -2);
+        target.fill();
+        target.stroke();
+
+        // Body & tail
+        target.beginPath();
+        target.ellipse(0, 0, 14, 7, 0, 0, Math.PI * 2);
+        target.fill();
+        target.stroke();
+
+        target.beginPath();
+        target.moveTo(-14, 0);
+        target.quadraticCurveTo(-24, Math.sin(d.animPhase) * 6, -28, 3);
+        target.stroke();
+
+        // Head & crest
+        target.beginPath();
+        target.arc(14, -3, 5.5, 0, Math.PI * 2);
+        target.fill();
+        target.stroke();
+        target.fillStyle = PALETTE.goldBright;
+        target.beginPath();
+        target.arc(16, -4, 1.5, 0, Math.PI * 2);
+        target.fill();
+      } else {
+        // Margin snail
+        const stretch = Math.sin(d.animPhase) * 2;
+        // Soft body
+        target.fillStyle = '#5A4334';
+        target.strokeStyle = PALETTE.burntUmber;
+        target.lineWidth = 1.6;
+        target.beginPath();
+        target.ellipse(0, 6, 13 + stretch * 0.5, 4.5, 0, 0, Math.PI * 2);
+        target.fill();
+        target.stroke();
+
+        // Spiral shell
+        target.fillStyle = PALETTE.burntUmber;
+        target.beginPath();
+        target.arc(-2, -1, 10, 0, Math.PI * 2);
+        target.fill();
+        target.strokeStyle = PALETTE.vellum;
+        target.lineWidth = 1.3;
+        target.beginPath();
+        target.arc(-2, -1, 5.5, 0, Math.PI * 1.5);
+        target.stroke();
+
+        // Animated eyestalks
+        target.strokeStyle = PALETTE.burntUmber;
+        target.lineWidth = 1.5;
+        target.beginPath();
+        target.moveTo(10, 3);
+        target.lineTo(15 + stretch * 0.4, -6);
+        target.moveTo(8, 3);
+        target.lineTo(12 + stretch * 0.3, -4);
+        target.stroke();
+      }
+
+      target.restore();
+    }
+
+    target.restore();
+  }
+
   function loadLevel(levelIndex) {
-    const idx = levelIndex === 3 ? 3 : levelIndex === 2 ? 2 : 1;
+    const idx = levelIndex === 4 ? 4 : levelIndex === 3 ? 3 : levelIndex === 2 ? 2 : 1;
 
     // Reset transient state before building the target level
     gameState.activationCount = 0;
     gameState.inkOpacity = 1.0;
     gameState.hazardState = 'STABLE';
+    gameState.patrolTime = 0;
     gameState.scribeTokens = [];
     gameState.smudgeParticles = [];
     gameState.viaductSegments = [];
 
-    if (idx === 3) {
+    if (idx === 4) {
+      initLevel4();
+    } else if (idx === 3) {
       initLevel3();
     } else if (idx === 2) {
       initLevel2();
@@ -1819,17 +1968,21 @@
 
     gameState.banner = {
       title:
-        idx === 3
-          ? 'FOLIO III — TWIN THEODOLITE CHAIN'
-          : idx === 2
-            ? 'FOLIO II — MARGINALIA INK'
-            : 'FOLIO I — SURVEY OF THEODOLITES',
+        idx === 4
+          ? 'FOLIO IV — MARGINALIA DOODLES'
+          : idx === 3
+            ? 'FOLIO III — TWIN THEODOLITE CHAIN'
+            : idx === 2
+              ? 'FOLIO II — MARGINALIA INK'
+              : 'FOLIO I — SURVEY OF THEODOLITES',
       subtitle:
-        idx === 3
-          ? 'Align TA to the Relay Astrolabe to power TB'
-          : idx === 2
-            ? 'Vanishing ink platforms & smudging lasers active'
-            : 'Align brass scopes to bridge the chasm to the Colophon',
+        idx === 4
+          ? 'Patrolling margin dragons & snails haunt the folio'
+          : idx === 3
+            ? 'Align TA to the Relay Astrolabe to power TB'
+            : idx === 2
+              ? 'Vanishing ink platforms & smudging lasers active'
+              : 'Align brass scopes to bridge the chasm to the Colophon',
       timer: 0,
       maxTimer: 2.2,
     };
@@ -1846,6 +1999,8 @@
       loadLevel(2);
     } else if (evt.code === 'Digit3') {
       loadLevel(3);
+    } else if (evt.code === 'Digit4') {
+      loadLevel(4);
     } else if (evt.code === 'Space') {
       evt.preventDefault();
       spawnScribeToken();
@@ -2087,6 +2242,7 @@
     drawAstrolabeSeals(ctx, timeSec);
     drawTheodolites(ctx, timeSec);
     drawSmudgeParticles(ctx);
+    drawDoodles(ctx);
     drawScribeTokens(ctx);
     drawInkHudGauge(ctx, timeSec);
     drawBannerOverlay(ctx);
@@ -2098,6 +2254,7 @@
     updateBanner(clampedDt);
     updateMarginaliaInk(clampedDt);
     updateConveyorBelts(clampedDt);
+    updateDoodles(clampedDt);
     updateSmudgeParticles(clampedDt);
     updateScribeTokens(clampedDt);
   }
