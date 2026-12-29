@@ -38,6 +38,7 @@
   // Phase 6 marginalia ink constants
   const INK_DECAY_RATE = 0.032; // per second in Level 2
   const INK_BLOCK_OPACITY_THRESHOLD = 0.08;
+  const INK_PLATFORM_SOLID_THRESHOLD = 0.2;
 
   // Core game state object
   const gameState = {
@@ -47,6 +48,7 @@
     inkOpacity: 1.0, // 1.0 -> 0.0
     hazardState: 'STABLE', // 'STABLE' | 'FADING' | 'CRITICAL' | 'DRIED'
     marginaliaInk: [], // ink blots & curling vines in Level 2
+    inkPlatforms: [], // vanishing ink platforms whose solidity & alpha track inkOpacity
     smudgeParticles: [], // smoky ink smudge particles where lasers hit ink
     theodolites: [],
     astrolabeSeals: [],
@@ -120,6 +122,11 @@
     gameState.inkOpacity = 1.0;
     gameState.hazardState = 'STABLE';
     gameState.marginaliaInk = generateMarginaliaInk();
+    gameState.inkPlatforms = [
+      { id: 'IP1', x: 300, y: 400, w: 140, h: 16 },
+      { id: 'IP2', x: 640, y: 400, w: 170, h: 16 },
+      { id: 'IP3', x: 930, y: 400, w: 130, h: 16 },
+    ];
     gameState.obstacles.push({ id: 'O3', x: 640, y: 345, radius: 20, label: 'BLOT' });
     evaluateLocks();
   }
@@ -132,6 +139,7 @@
     gameState.inkOpacity = 1.0;
     gameState.hazardState = 'STABLE';
     gameState.marginaliaInk = [];
+    gameState.inkPlatforms = [];
     gameState.smudgeParticles = [];
     gameState.viaductSegments = [];
     gameState.scribeTokens = [];
@@ -1137,6 +1145,15 @@
       for (const plat of platforms) {
         if (resolveCircleAABB(token, plat)) {
           supported = true;
+        }
+      }
+
+      // 1b. Check vanishing ink platforms (solid only while inkOpacity >= threshold)
+      if (gameState.inkOpacity >= INK_PLATFORM_SOLID_THRESHOLD) {
+        for (const ip of gameState.inkPlatforms) {
+          if (resolveCircleAABB(token, ip)) {
+            supported = true;
+          }
         }
       }
 
