@@ -67,7 +67,60 @@
     colophonSeal: null,
     spawnTimer: 0,
     banner: null, // Phase 10 parchment folio transition banner
+    shakeIntensity: 0, // Phase 19 micro shake
+    callouts: [], // Phase 19 floating parchment-gold callouts
   };
+
+  function triggerMicroShake(amount) {
+    gameState.shakeIntensity = Math.min(8, Math.max(gameState.shakeIntensity, amount));
+  }
+
+  function spawnCallout(x, y, text, color = PALETTE.goldDark) {
+    gameState.callouts.push({
+      x,
+      y,
+      text,
+      color,
+      vy: -34,
+      life: 0,
+      maxLife: 1.05,
+    });
+  }
+
+  function updateEffects(dt) {
+    if (gameState.shakeIntensity > 0) {
+      gameState.shakeIntensity = Math.max(0, gameState.shakeIntensity - dt * 22);
+    }
+    for (let i = gameState.callouts.length - 1; i >= 0; i--) {
+      const c = gameState.callouts[i];
+      c.life += dt;
+      if (c.life >= c.maxLife) {
+        gameState.callouts.splice(i, 1);
+        continue;
+      }
+      c.y += c.vy * dt;
+      c.vy *= 0.96;
+    }
+  }
+
+  function drawCallouts(target) {
+    if (gameState.callouts.length === 0) return;
+    target.save();
+    target.font = 'bold 14px Georgia, "Times New Roman", serif';
+    target.textAlign = 'center';
+    target.textBaseline = 'middle';
+    for (const c of gameState.callouts) {
+      const alpha = 1 - c.life / c.maxLife;
+      target.globalAlpha = Math.max(0, alpha);
+      target.fillStyle = PALETTE.vellum;
+      target.strokeStyle = PALETTE.burntUmber;
+      target.lineWidth = 3;
+      target.strokeText(c.text, c.x, c.y);
+      target.fillStyle = c.color;
+      target.fillText(c.text, c.x, c.y);
+    }
+    target.restore();
+  }
 
   function getHazardState(opacity) {
     if (opacity <= 0.02) return 'DRIED';
@@ -1651,6 +1704,7 @@
       gameState.inkOpacity <= INK_BLOCK_OPACITY_THRESHOLD
     ) {
       evaluateLocks();
+      spawnCallout(BASE_WIDTH / 2, 160, 'INK FADED', PALETTE.sepiaTint);
     }
   }
 
@@ -2136,6 +2190,8 @@
       }
     }
     gameState.activationCount = 0;
+    triggerMicroShake(6);
+    spawnCallout(originBelt.x, originBelt.y - 28, 'REVERSED', '#9E2A22');
   }
 
   function updateConveyorBelts(dt) {
@@ -2295,6 +2351,12 @@
 
   function render(timeSec = 0) {
     ctx.clearRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
+    ctx.save();
+    if (gameState.shakeIntensity > 0.1) {
+      const sx = (Math.random() - 0.5) * 2 * gameState.shakeIntensity;
+      const sy = (Math.random() - 0.5) * 2 * gameState.shakeIntensity;
+      ctx.translate(sx, sy);
+    }
     ctx.drawImage(parchmentCanvas, 0, 0);
     drawMarginaliaInk(ctx);
     drawBorders(ctx);
@@ -2311,14 +2373,17 @@
     drawSmudgeParticles(ctx);
     drawDoodles(ctx);
     drawScribeTokens(ctx);
+    drawCallouts(ctx);
     drawInkHudGauge(ctx, timeSec);
     drawBannerOverlay(ctx);
     drawEndOverlay(ctx);
+    ctx.restore();
   }
 
   function update(dt) {
     const clampedDt = Math.min(dt, 0.05);
     updateBanner(clampedDt);
+    updateEffects(clampedDt);
     updateMarginaliaInk(clampedDt);
     updateConveyorBelts(clampedDt);
     updateDoodles(clampedDt);
