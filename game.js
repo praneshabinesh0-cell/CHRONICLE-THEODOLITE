@@ -198,6 +198,28 @@
   /**
    * Level 8 setup (Phase 22): Three theodolites, two astrolabes, and intersecting viaducts.
    */
+  /**
+   * Level 9 setup (Phase 25): Dynamic Ink Expansion.
+   * Select marginalia ink blots expand live as inkOpacity shifts.
+   */
+  function initLevel9() {
+    initLevel2();
+    gameState.level = 9;
+    gameState.inkOpacity = 1.0;
+    gameState.hazardState = 'STABLE';
+    gameState.marginaliaInk.push(
+      { type: 'blot', x: 505, y: 310, r: 22, expandable: true, lobes: [] },
+      { type: 'blot', x: 775, y: 310, r: 22, expandable: true, lobes: [] }
+    );
+    evaluateLocks();
+  }
+
+  function getInkBlotRadius(item) {
+    if (!item.expandable) return item.r;
+    const growth = (1 - gameState.inkOpacity) * 0.45;
+    return item.r * (1 + growth);
+  }
+
   function initLevel8() {
     initLevel1();
     gameState.level = 8;
@@ -839,10 +861,10 @@
       }
     }
 
-    if (gameState.level === 2 && gameState.inkOpacity > INK_BLOCK_OPACITY_THRESHOLD) {
+    if ((gameState.level === 2 || gameState.level === 9) && gameState.inkOpacity > INK_BLOCK_OPACITY_THRESHOLD) {
       for (const item of gameState.marginaliaInk) {
         if (item.type === 'blot') {
-          const dist = rayCircleIntersection(ox, oy, dx, dy, item.x, item.y, item.r * 0.9);
+          const dist = rayCircleIntersection(ox, oy, dx, dy, item.x, item.y, getInkBlotRadius(item) * 0.92);
           if (dist !== null && dist < closestDist) {
             closestDist = dist;
             hitType = 'ink';
@@ -1874,17 +1896,23 @@
   }
 
   function updateMarginaliaInk(dt) {
-    if (gameState.level !== 2 || gameState.gameState !== 'PLAYING') return;
+    if ((gameState.level !== 2 && gameState.level !== 9) || gameState.gameState !== 'PLAYING') return;
     const prevOpacity = gameState.inkOpacity;
     gameState.inkOpacity = Math.max(0, gameState.inkOpacity - INK_DECAY_RATE * dt);
     gameState.hazardState = getHazardState(gameState.inkOpacity);
 
-    // Re-evaluate rays when ink fades below the blocking threshold
+    // Re-evaluate rays live in Level 9 as expanding ink hitboxes grow
+    if (
+      gameState.level === 9 ||
+      (prevOpacity > INK_BLOCK_OPACITY_THRESHOLD &&
+        gameState.inkOpacity <= INK_BLOCK_OPACITY_THRESHOLD)
+    ) {
+      evaluateLocks();
+    }
     if (
       prevOpacity > INK_BLOCK_OPACITY_THRESHOLD &&
       gameState.inkOpacity <= INK_BLOCK_OPACITY_THRESHOLD
     ) {
-      evaluateLocks();
       spawnCallout(BASE_WIDTH / 2, 160, 'INK FADED', PALETTE.sepiaTint);
     }
   }
@@ -1951,16 +1979,17 @@
    * Draws marginalia ink blots and curling vines fading with gameState.inkOpacity.
    */
   function drawMarginaliaInk(target) {
-    if (gameState.level !== 2 || gameState.inkOpacity <= 0.005) return;
+    if ((gameState.level !== 2 && gameState.level !== 9) || gameState.inkOpacity <= 0.005) return;
 
     target.save();
     target.globalAlpha = gameState.inkOpacity;
 
     for (const item of gameState.marginaliaInk) {
       if (item.type === 'blot') {
+        const liveR = getInkBlotRadius(item);
         target.fillStyle = PALETTE.burntUmber;
         target.beginPath();
-        target.arc(item.x, item.y, item.r * 0.85, 0, Math.PI * 2);
+        target.arc(item.x, item.y, liveR * 0.85, 0, Math.PI * 2);
         target.fill();
         for (const l of item.lobes) {
           target.beginPath();
@@ -2237,17 +2266,19 @@
 
   function loadLevel(levelIndex) {
     const idx =
-      levelIndex === 8
-        ? 8
-        : levelIndex === 5
-          ? 5
-          : levelIndex === 4
-            ? 4
-            : levelIndex === 3
-              ? 3
-              : levelIndex === 2
-                ? 2
-                : 1;
+      levelIndex === 9
+        ? 9
+        : levelIndex === 8
+          ? 8
+          : levelIndex === 5
+            ? 5
+            : levelIndex === 4
+              ? 4
+              : levelIndex === 3
+                ? 3
+                : levelIndex === 2
+                  ? 2
+                  : 1;
 
     // Reset transient state before building the target level
     gameState.activationCount = 0;
@@ -2258,7 +2289,9 @@
     gameState.smudgeParticles = [];
     gameState.viaductSegments = [];
 
-    if (idx === 8) {
+    if (idx === 9) {
+      initLevel9();
+    } else if (idx === 8) {
       initLevel8();
     } else if (idx === 5) {
       initLevel5();
@@ -2319,6 +2352,8 @@
       loadLevel(5);
     } else if (evt.code === 'Digit8') {
       loadLevel(8);
+    } else if (evt.code === 'Digit9') {
+      loadLevel(9);
     } else if (evt.code === 'Space') {
       evt.preventDefault();
       spawnScribeToken();
