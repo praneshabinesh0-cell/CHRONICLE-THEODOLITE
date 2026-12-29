@@ -1672,6 +1672,88 @@
     target.restore();
   }
 
+  /**
+   * Determines whether two conveyor belts are spatially adjacent.
+   * Horizontal gap <= 48px and vertical center difference <= 24px.
+   */
+  function isAdjacentBelt(a, b) {
+    if (!a || !b || a.id === b.id) return false;
+    const verticalClose = Math.abs(a.y - b.y) <= 24;
+    const horizontalGap = Math.max(
+      0,
+      Math.abs(a.x - b.x) - (a.w / 2 + b.w / 2)
+    );
+    return verticalClose && horizontalGap <= 48;
+  }
+
+  /**
+   * Reverses the origin belt and all adjacent belts when activationCount hits 3,
+   * leaving non-adjacent belts unchanged, and resets activationCount to 0.
+   */
+  function triggerConveyorReversal(originBelt) {
+    if (!originBelt) return;
+    originBelt.dir *= -1;
+    for (const other of gameState.conveyorBelts) {
+      if (isAdjacentBelt(originBelt, other)) {
+        other.dir *= -1;
+      }
+    }
+    gameState.activationCount = 0;
+  }
+
+  function updateConveyorBelts(dt) {
+    for (const belt of gameState.conveyorBelts) {
+      belt.phase = (belt.phase + belt.dir * belt.speed * dt + 20) % 20;
+    }
+
+    // Trigger adjacency reversal when activationCount reaches 3
+    if (gameState.activationCount >= 3 && gameState.conveyorBelts.length > 0) {
+      triggerConveyorReversal(gameState.conveyorBelts[0]);
+    }
+  }
+
+  function drawConveyorBelts(target) {
+    for (const belt of gameState.conveyorBelts) {
+      const left = belt.x - belt.w / 2;
+      const top = belt.y - belt.h / 2;
+
+      target.save();
+      target.fillStyle = '#3B2D24';
+      target.strokeStyle = PALETTE.burntUmber;
+      target.lineWidth = 2;
+      target.beginPath();
+      target.roundRect(left, top, belt.w, belt.h, 8);
+      target.fill();
+      target.stroke();
+
+      // Animated direction chevrons clipped to belt interior
+      target.save();
+      target.beginPath();
+      target.roundRect(left + 4, top + 2, belt.w - 8, belt.h - 4, 6);
+      target.clip();
+
+      target.strokeStyle = PALETTE.gold;
+      target.lineWidth = 1.6;
+      const dir = belt.dir;
+      for (let cx = left - 20 + belt.phase; cx < left + belt.w + 20; cx += 20) {
+        target.beginPath();
+        target.moveTo(cx - dir * 4, top + 4);
+        target.lineTo(cx + dir * 4, belt.y);
+        target.lineTo(cx - dir * 4, top + belt.h - 4);
+        target.stroke();
+      }
+      target.restore();
+
+      // Label
+      target.font = 'bold 9px Georgia, "Times New Roman", serif';
+      target.fillStyle = PALETTE.umberSoft;
+      target.textAlign = 'center';
+      target.textBaseline = 'top';
+      target.fillText(`${belt.id} ${dir > 0 ? '→' : '←'}`, belt.x, top + belt.h + 3);
+      target.restore();
+    }
+  }
+
   function render(timeSec = 0) {
     ctx.clearRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
     ctx.drawImage(parchmentCanvas, 0, 0);
@@ -1681,6 +1763,7 @@
     drawSightlines(ctx, timeSec);
     drawObstacles(ctx);
     drawInkPlatforms(ctx);
+    drawConveyorBelts(ctx);
     drawDropCap(ctx);
     drawColophonSeal(ctx, timeSec);
     drawAstrolabeSeals(ctx, timeSec);
@@ -1694,6 +1777,7 @@
   function update(dt) {
     const clampedDt = Math.min(dt, 0.05);
     updateMarginaliaInk(clampedDt);
+    updateConveyorBelts(clampedDt);
     updateSmudgeParticles(clampedDt);
     updateScribeTokens(clampedDt);
   }
