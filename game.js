@@ -2057,7 +2057,7 @@
     target.font = '9px Georgia, "Times New Roman", serif';
     target.textAlign = 'left';
     target.fillStyle = PALETTE.umberSoft;
-    target.fillText('[1] L1  [2] L2  [3] L3', barX, y + 60);
+    target.fillText('[1-5, 8] FOLIOS  [R] RETRY', barX, y + 60);
 
     target.restore();
   }
