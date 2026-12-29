@@ -195,6 +195,59 @@
    * Level 5 setup (Phase 20): Multi-Token Waves.
    * Staggered scribe token spawns requiring sustained conveyor & viaduct synchronization.
    */
+  /**
+   * Level 8 setup (Phase 22): Three theodolites, two astrolabes, and intersecting viaducts.
+   */
+  function initLevel8() {
+    initLevel1();
+    gameState.level = 8;
+    gameState.inkOpacity = 1.0;
+    gameState.hazardState = 'STABLE';
+    gameState.astrolabeSeals = [
+      { id: 'S1', x: 520, y: 210, radius: 34, isLocked: false, label: 'NORTH' },
+      { id: 'S2', x: 780, y: 210, radius: 34, isLocked: false, label: 'EAST' },
+    ];
+    gameState.theodolites = [
+      {
+        id: 'T1',
+        x: 340,
+        y: 520,
+        radius: 30,
+        angle: -Math.PI * 0.25,
+        targetSealId: 'S2',
+        isLocked: false,
+        hovered: false,
+        pulse: 0,
+        rayHit: null,
+      },
+      {
+        id: 'T2',
+        x: 640,
+        y: 520,
+        radius: 30,
+        angle: -Math.PI * 0.52,
+        targetSealId: 'S1',
+        isLocked: false,
+        hovered: false,
+        pulse: 0,
+        rayHit: null,
+      },
+      {
+        id: 'T3',
+        x: 940,
+        y: 520,
+        radius: 30,
+        angle: -Math.PI * 0.72,
+        targetSealId: 'S1',
+        isLocked: false,
+        hovered: false,
+        pulse: 0,
+        rayHit: null,
+      },
+    ];
+    evaluateLocks();
+  }
+
   function initLevel5() {
     initLevel4();
     gameState.level = 5;
@@ -1069,6 +1122,36 @@
       }
 
       target.restore();
+    }
+    // Phase 22: Gold crossing sparks at intersecting active laser viaducts
+    const segs = gameState.viaductSegments;
+    for (let i = 0; i < segs.length; i++) {
+      for (let j = i + 1; j < segs.length; j++) {
+        const a = segs[i];
+        const b = segs[j];
+        if (a.theodoliteId === b.theodoliteId) continue;
+        const denom = (a.x1 - a.x2) * (b.y1 - b.y2) - (a.y1 - a.y2) * (b.x1 - b.x2);
+        if (Math.abs(denom) < 0.001) continue;
+        const tVal = ((a.x1 - b.x1) * (b.y1 - b.y2) - (a.y1 - b.y1) * (b.x1 - b.x2)) / denom;
+        const uVal = -((a.x1 - a.x2) * (a.y1 - b.y1) - (a.y1 - a.y2) * (a.x1 - b.x1)) / denom;
+        if (tVal > 0.05 && tVal < 0.95 && uVal > 0.05 && uVal < 0.95) {
+          const ix = a.x1 + tVal * (a.x2 - a.x1);
+          const iy = a.y1 + tVal * (a.y2 - a.y1);
+          target.save();
+          target.translate(ix, iy);
+          const sparkR = 11 + Math.sin(timeSec * 10) * 3;
+          target.strokeStyle = PALETTE.goldBright;
+          target.lineWidth = 2;
+          for (let k = 0; k < 6; k++) {
+            const ang = timeSec * 1.5 + (k * Math.PI) / 3;
+            target.beginPath();
+            target.moveTo(Math.cos(ang) * 3, Math.sin(ang) * 3);
+            target.lineTo(Math.cos(ang) * sparkR, Math.sin(ang) * sparkR);
+            target.stroke();
+          }
+          target.restore();
+        }
+      }
     }
   }
 
@@ -2116,15 +2199,17 @@
 
   function loadLevel(levelIndex) {
     const idx =
-      levelIndex === 5
-        ? 5
-        : levelIndex === 4
-          ? 4
-          : levelIndex === 3
-            ? 3
-            : levelIndex === 2
-              ? 2
-              : 1;
+      levelIndex === 8
+        ? 8
+        : levelIndex === 5
+          ? 5
+          : levelIndex === 4
+            ? 4
+            : levelIndex === 3
+              ? 3
+              : levelIndex === 2
+                ? 2
+                : 1;
 
     // Reset transient state before building the target level
     gameState.activationCount = 0;
@@ -2135,7 +2220,9 @@
     gameState.smudgeParticles = [];
     gameState.viaductSegments = [];
 
-    if (idx === 5) {
+    if (idx === 8) {
+      initLevel8();
+    } else if (idx === 5) {
       initLevel5();
     } else if (idx === 4) {
       initLevel4();
@@ -2149,25 +2236,29 @@
 
     gameState.banner = {
       title:
-        idx === 5
-          ? 'FOLIO V — MULTI-TOKEN WAVES'
-          : idx === 4
-            ? 'FOLIO IV — MARGINALIA DOODLES'
-            : idx === 3
-              ? 'FOLIO III — TWIN THEODOLITE CHAIN'
-              : idx === 2
-                ? 'FOLIO II — MARGINALIA INK'
-                : 'FOLIO I — SURVEY OF THEODOLITES',
+        idx === 8
+          ? 'FOLIO VIII — INTERSECTING VIADUCTS'
+          : idx === 5
+            ? 'FOLIO V — MULTI-TOKEN WAVES'
+            : idx === 4
+              ? 'FOLIO IV — MARGINALIA DOODLES'
+              : idx === 3
+                ? 'FOLIO III — TWIN THEODOLITE CHAIN'
+                : idx === 2
+                  ? 'FOLIO II — MARGINALIA INK'
+                  : 'FOLIO I — SURVEY OF THEODOLITES',
       subtitle:
-        idx === 5
-          ? 'Guide all 3 staggered scribe tokens to the Colophon Seal'
-          : idx === 4
-            ? 'Patrolling margin dragons & snails haunt the folio'
-            : idx === 3
-              ? 'Align TA to the Relay Astrolabe to power TB'
-              : idx === 2
-                ? 'Vanishing ink platforms & smudging lasers active'
-                : 'Align brass scopes to bridge the chasm to the Colophon',
+        idx === 8
+          ? 'Three theodolites & two astrolabes — cross beams for sparks'
+          : idx === 5
+            ? 'Guide all 3 staggered scribe tokens to the Colophon Seal'
+            : idx === 4
+              ? 'Patrolling margin dragons & snails haunt the folio'
+              : idx === 3
+                ? 'Align TA to the Relay Astrolabe to power TB'
+                : idx === 2
+                  ? 'Vanishing ink platforms & smudging lasers active'
+                  : 'Align brass scopes to bridge the chasm to the Colophon',
       timer: 0,
       maxTimer: 2.2,
     };
@@ -2188,6 +2279,8 @@
       loadLevel(4);
     } else if (evt.code === 'Digit5') {
       loadLevel(5);
+    } else if (evt.code === 'Digit8') {
+      loadLevel(8);
     } else if (evt.code === 'Space') {
       evt.preventDefault();
       spawnScribeToken();
