@@ -1610,6 +1610,52 @@
     }
   });
 
+  /**
+   * Draws vanishing ink platforms whose alpha and solidity scale with inkOpacity.
+   */
+  function drawInkPlatforms(target) {
+    if (gameState.level !== 2 || gameState.inkPlatforms.length === 0) return;
+
+    const isSolid = gameState.inkOpacity >= INK_PLATFORM_SOLID_THRESHOLD;
+    target.save();
+
+    for (const ip of gameState.inkPlatforms) {
+      const left = ip.x - ip.w / 2;
+      const top = ip.y - ip.h / 2;
+
+      if (isSolid) {
+        target.globalAlpha = gameState.inkOpacity;
+        target.fillStyle = PALETTE.burntUmber;
+        target.strokeStyle = PALETTE.goldDark;
+        target.lineWidth = 1.6;
+        target.beginPath();
+        target.roundRect(left, top, ip.w, ip.h, 3);
+        target.fill();
+        target.stroke();
+
+        // Subtle quill hatching marks along the ink slab
+        target.strokeStyle = 'rgba(244, 235, 208, 0.35)';
+        target.lineWidth = 1;
+        for (let hx = left + 12; hx < left + ip.w - 8; hx += 16) {
+          target.beginPath();
+          target.moveTo(hx, top + 3);
+          target.lineTo(hx - 4, top + ip.h - 3);
+          target.stroke();
+        }
+      } else if (gameState.inkOpacity > 0.01) {
+        // Dissolved ghost outline showing where the ink platform vanished
+        target.globalAlpha = Math.max(0.15, gameState.inkOpacity * 2);
+        target.strokeStyle = PALETTE.umberSoft;
+        target.lineWidth = 1.2;
+        target.setLineDash([5, 5]);
+        target.strokeRect(left, top, ip.w, ip.h);
+        target.setLineDash([]);
+      }
+    }
+
+    target.restore();
+  }
+
   function render(timeSec = 0) {
     ctx.clearRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
     ctx.drawImage(parchmentCanvas, 0, 0);
@@ -1618,6 +1664,7 @@
     drawHeaderAndStatus(ctx);
     drawSightlines(ctx, timeSec);
     drawObstacles(ctx);
+    drawInkPlatforms(ctx);
     drawDropCap(ctx);
     drawColophonSeal(ctx, timeSec);
     drawAstrolabeSeals(ctx, timeSec);
