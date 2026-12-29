@@ -150,6 +150,8 @@
         dir: 1,
         radius: 18,
         animPhase: 0,
+        pauseTimer: 0,
+        pauseDuration: 1.1,
       },
       {
         id: 'D2',
@@ -162,6 +164,8 @@
         dir: 1,
         radius: 15,
         animPhase: 0,
+        pauseTimer: 0,
+        pauseDuration: 1.35,
       },
     ];
   }
@@ -1871,13 +1875,19 @@
 
     for (const d of gameState.doodles) {
       d.animPhase += dt * (d.type === 'dragon' ? 7 : 3.5);
+      if (d.pauseTimer > 0) {
+        d.pauseTimer -= dt;
+        continue;
+      }
       d.x += d.dir * d.speed * dt;
       if (d.x >= d.endX) {
         d.x = d.endX;
         d.dir = -1;
+        d.pauseTimer = d.pauseDuration || 1.0;
       } else if (d.x <= d.startX) {
         d.x = d.startX;
         d.dir = 1;
+        d.pauseTimer = d.pauseDuration || 1.0;
       }
     }
   }
@@ -1890,6 +1900,26 @@
     target.globalAlpha = gameState.inkOpacity;
 
     for (const d of gameState.doodles) {
+      // Phase 18: Faint patrol path line & timing ticks on the vellum
+      target.save();
+      target.strokeStyle = 'rgba(44, 30, 22, 0.2)';
+      target.lineWidth = 1.2;
+      target.setLineDash([5, 5]);
+      target.beginPath();
+      target.moveTo(d.startX, d.y);
+      target.lineTo(d.endX, d.y);
+      target.stroke();
+      target.setLineDash([]);
+      const span = d.endX - d.startX;
+      for (let i = 0; i <= 4; i++) {
+        const tx = d.startX + (span * i) / 4;
+        target.beginPath();
+        target.moveTo(tx, d.y - 5);
+        target.lineTo(tx, d.y + 5);
+        target.stroke();
+      }
+      target.restore();
+
       target.save();
       target.translate(d.x, d.y);
       target.scale(d.dir, 1);
