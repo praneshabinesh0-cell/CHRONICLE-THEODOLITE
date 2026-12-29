@@ -507,6 +507,45 @@
       }
     }
 
+    // Active marginalia ink blots & vines block laser rays instead of forming bridges
+    if (gameState.level === 2 && gameState.inkOpacity > INK_BLOCK_OPACITY_THRESHOLD) {
+      for (const item of gameState.marginaliaInk) {
+        if (item.type === 'blot') {
+          const dist = rayCircleIntersection(
+            scopeOriginX,
+            scopeOriginY,
+            dx,
+            dy,
+            item.x,
+            item.y,
+            item.r * 0.9
+          );
+          if (dist !== null && dist < closestDist) {
+            closestDist = dist;
+            hitType = 'ink';
+            hitEntity = item;
+          }
+        } else if (item.type === 'vine') {
+          for (const p of item.points) {
+            const dist = rayCircleIntersection(
+              scopeOriginX,
+              scopeOriginY,
+              dx,
+              dy,
+              p.x,
+              p.y,
+              9
+            );
+            if (dist !== null && dist < closestDist) {
+              closestDist = dist;
+              hitType = 'ink';
+              hitEntity = item;
+            }
+          }
+        }
+      }
+    }
+
     for (const seal of gameState.astrolabeSeals) {
       const dist = rayCircleIntersection(
         scopeOriginX,
@@ -1316,8 +1355,75 @@
 
   function updateMarginaliaInk(dt) {
     if (gameState.level !== 2 || gameState.gameState !== 'PLAYING') return;
+    const prevOpacity = gameState.inkOpacity;
     gameState.inkOpacity = Math.max(0, gameState.inkOpacity - INK_DECAY_RATE * dt);
     gameState.hazardState = getHazardState(gameState.inkOpacity);
+
+    // Re-evaluate rays when ink fades below the blocking threshold
+    if (
+      prevOpacity > INK_BLOCK_OPACITY_THRESHOLD &&
+      gameState.inkOpacity <= INK_BLOCK_OPACITY_THRESHOLD
+    ) {
+      evaluateLocks();
+    }
+  }
+
+  /**
+   * Spawns smoky ink smudge particles at a laser-vs-ink collision point.
+   */
+  function spawnInkSmudgeParticles(x, y, count = 2) {
+    if (gameState.smudgeParticles.length > 140) return;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const speed = 10 + Math.random() * 28;
+      gameState.smudgeParticles.push({
+        x: x + (Math.random() - 0.5) * 6,
+        y: y + (Math.random() - 0.5) * 6,
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed - 18, // gentle upward drift like ink smoke
+        radius: 4 + Math.random() * 7,
+        life: 0,
+        maxLife: 0.55 + Math.random() * 0.55,
+      });
+    }
+  }
+
+  function updateSmudgeParticles(dt) {
+    // Emit smudge particles where any active ray hits marginalia ink
+    if (gameState.level === 2 && gameState.inkOpacity > INK_BLOCK_OPACITY_THRESHOLD) {
+      for (const t of gameState.theodolites) {
+        if (t.rayHit && t.rayHit.hitType === 'ink') {
+          spawnInkSmudgeParticles(t.rayHit.endX, t.rayHit.endY, 1);
+        }
+      }
+    }
+
+    for (let i = gameState.smudgeParticles.length - 1; i >= 0; i--) {
+      const p = gameState.smudgeParticles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        gameState.smudgeParticles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.96;
+      p.vy *= 0.96;
+      p.radius += dt * 7;
+    }
+  }
+
+  function drawSmudgeParticles(target) {
+    if (gameState.smudgeParticles.length === 0) return;
+    target.save();
+    for (const p of gameState.smudgeParticles) {
+      const alpha = (1 - p.life / p.maxLife) * 0.42;
+      target.fillStyle = `rgba(44, 30, 22, ${alpha.toFixed(3)})`;
+      target.beginPath();
+      target.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      target.fill();
+    }
+    target.restore();
   }
 
   /**
@@ -1499,6 +1605,7 @@
     drawColophonSeal(ctx, timeSec);
     drawAstrolabeSeals(ctx, timeSec);
     drawTheodolites(ctx, timeSec);
+    drawSmudgeParticles(ctx);
     drawScribeTokens(ctx);
     drawInkHudGauge(ctx, timeSec);
     drawEndOverlay(ctx);
@@ -1507,6 +1614,7 @@
   function update(dt) {
     const clampedDt = Math.min(dt, 0.05);
     updateMarginaliaInk(clampedDt);
+    updateSmudgeParticles(clampedDt);
     updateScribeTokens(clampedDt);
   }
 
