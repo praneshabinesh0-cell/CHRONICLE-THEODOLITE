@@ -671,6 +671,17 @@
       }
     }
 
+    if (gameState.level === 4 && gameState.inkOpacity > INK_BLOCK_OPACITY_THRESHOLD) {
+      for (const d of gameState.doodles) {
+        const dist = rayCircleIntersection(ox, oy, dx, dy, d.x, d.y, d.radius);
+        if (dist !== null && dist < closestDist) {
+          closestDist = dist;
+          hitType = 'doodle';
+          hitEntity = d;
+        }
+      }
+    }
+
     for (const prism of gameState.prisms) {
       if (prism.id === ignorePrismId) continue;
       const dist = rayCircleIntersection(ox, oy, dx, dy, prism.x, prism.y, prism.radius);
@@ -1403,6 +1414,21 @@
         }
       }
 
+      // Phase 17: Doodle vs Scribe Token collision knocks tokens off viaducts with ink splash
+      if (gameState.level === 4 && gameState.inkOpacity > INK_BLOCK_OPACITY_THRESHOLD) {
+        for (const d of gameState.doodles) {
+          const dDist = Math.hypot(token.x - d.x, token.y - d.y);
+          if (dDist < token.radius + d.radius) {
+            const pushDir = token.x >= d.x ? 1 : -1;
+            token.vx = pushDir * 145;
+            token.vy = -170;
+            token.state = 'FALLING';
+            supported = false;
+            spawnInkSmudgeParticles(token.x, token.y, 8);
+          }
+        }
+      }
+
       token.state = supported ? 'WALKING' : 'FALLING';
 
       // 3. Check WIN at Colophon Seal
@@ -1645,11 +1671,11 @@
   }
 
   function updateSmudgeParticles(dt) {
-    // Emit smudge particles where any active ray hits marginalia ink
-    if (gameState.level === 2 && gameState.inkOpacity > INK_BLOCK_OPACITY_THRESHOLD) {
+    // Emit smudge/splash particles where any active ray hits marginalia ink or a doodle
+    if (gameState.inkOpacity > INK_BLOCK_OPACITY_THRESHOLD) {
       for (const t of gameState.theodolites) {
-        if (t.rayHit && t.rayHit.hitType === 'ink') {
-          spawnInkSmudgeParticles(t.rayHit.endX, t.rayHit.endY, 1);
+        if (t.rayHit && (t.rayHit.hitType === 'ink' || t.rayHit.hitType === 'doodle')) {
+          spawnInkSmudgeParticles(t.rayHit.endX, t.rayHit.endY, t.rayHit.hitType === 'doodle' ? 3 : 1);
         }
       }
     }
@@ -2190,6 +2216,17 @@
    * Draws angled brass mirror prism reflection nodes.
    */
   function drawPrisms(target) {
+    if (gameState.level === 4 && gameState.inkOpacity > INK_BLOCK_OPACITY_THRESHOLD) {
+      for (const d of gameState.doodles) {
+        const dist = rayCircleIntersection(ox, oy, dx, dy, d.x, d.y, d.radius);
+        if (dist !== null && dist < closestDist) {
+          closestDist = dist;
+          hitType = 'doodle';
+          hitEntity = d;
+        }
+      }
+    }
+
     for (const prism of gameState.prisms) {
       target.save();
       target.translate(prism.x, prism.y);
