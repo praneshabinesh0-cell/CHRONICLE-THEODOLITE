@@ -277,12 +277,385 @@
     target.stroke();
 
     target.textAlign = 'center';
-    target.font = 'italic 15px Georgia, "Times New Roman", serif';
+    target.font = 'italic 14px Georgia, "Times New Roman", serif';
     target.fillStyle = PALETTE.umberSoft;
-    target.fillText('Phase 1 — Canvas & Parchment Initialized', cx, BASE_HEIGHT - 54);
+    const lockedCount = gameState.theodolites.filter((t) => t.isLocked).length;
+    target.fillText(
+      `Hover a brass theodolite: click to rotate +15° or drag smoothly to align with a gold astrolabe seal (${lockedCount}/${gameState.theodolites.length} locked)`,
+      cx,
+      BASE_HEIGHT - 54
+    );
 
     target.restore();
   }
+
+  function normalizeAngle(rad) {
+    let a = rad % (Math.PI * 2);
+    if (a > Math.PI) a -= Math.PI * 2;
+    if (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
+  function angleDiff(a, b) {
+    return Math.abs(normalizeAngle(a - b));
+  }
+
+  function getCanvasCoords(evt) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((evt.clientX - rect.left) / rect.width) * BASE_WIDTH,
+      y: ((evt.clientY - rect.top) / rect.height) * BASE_HEIGHT,
+    };
+  }
+
+  function findTheodoliteAt(x, y) {
+    for (let i = gameState.theodolites.length - 1; i >= 0; i--) {
+      const t = gameState.theodolites[i];
+      if (Math.hypot(x - t.x, y - t.y) <= THEODOLITE_HIT_RADIUS) {
+        return t;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Checks whether each theodolite's transit scope aligns with its target seal
+   * (or any seal within tolerance) and updates isLocked state + activationCount.
+   */
+  function evaluateLocks() {
+    for (const seal of gameState.astrolabeSeals) {
+      seal.isLocked = false;
+    }
+
+    let lockedTotal = 0;
+    for (const t of gameState.theodolites) {
+      let matchedSeal = null;
+      for (const seal of gameState.astrolabeSeals) {
+        const targetAngle = Math.atan2(seal.y - t.y, seal.x - t.x);
+        if (angleDiff(t.angle, targetAngle) <= LOCK_TOLERANCE_RAD) {
+          matchedSeal = seal;
+          break;
+        }
+      }
+
+      if (matchedSeal) {
+        t.isLocked = true;
+        t.lockedSealId = matchedSeal.id;
+        matchedSeal.isLocked = true;
+        lockedTotal++;
+      } else {
+        t.isLocked = false;
+        t.lockedSealId = null;
+      }
+    }
+
+    gameState.activationCount = lockedTotal;
+  }
+
+  /**
+   * Draws dashed surveying sightlines from each theodolite along its scope angle.
+   */
+  function drawSightlines(target, timeSec) {
+    for (const t of gameState.theodolites) {
+      const dist = t.isLocked
+        ? (() => {
+            const s = gameState.astrolabeSeals.find((seal) => seal.id === t.lockedSealId);
+            return s ? Math.hypot(s.x - t.x, s.y - t.y) : 480;
+          })()
+        : 480;
+
+      const ex = t.x + Math.cos(t.angle) * dist;
+      const ey = t.y + Math.sin(t.angle) * dist;
+
+      target.save();
+      if (t.isLocked) {
+        // Soft gold outer glow
+        target.strokeStyle = 'rgba(212, 175, 55, 0.35)';
+        target.lineWidth = 8 + Math.sin(timeSec * 4) * 1.5;
+        target.beginPath();
+        target.moveTo(t.x, t.y);
+        target.lineTo(ex, ey);
+        target.stroke();
+
+        // Crisp golden sightline
+        target.strokeStyle = PALETTE.gold;
+        target.lineWidth = 2.2;
+        target.setLineDash([]);
+        target.beginPath();
+        target.moveTo(t.x, t.y);
+        target.lineTo(ex, ey);
+        target.stroke();
+      } else {
+        target.strokeStyle = t.hovered
+          ? 'rgba(107, 79, 58, 0.65)'
+          : 'rgba(44, 30, 22, 0.28)';
+        target.lineWidth = t.hovered ? 1.8 : 1.3;
+        target.setLineDash([7, 7]);
+        target.beginPath();
+        target.moveTo(t.x, t.y);
+        target.lineTo(ex, ey);
+        target.stroke();
+      }
+      target.restore();
+    }
+  }
+
+  /**
+   * Draws glowing gold (#D4AF37) astrolabe target seals.
+   */
+  function drawAstrolabeSeals(target, timeSec) {
+    for (let i = 0; i < gameState.astrolabeSeals.length; i++) {
+      const seal = gameState.astrolabeSeals[i];
+      const pulse = 0.5 + 0.5 * Math.sin(timeSec * (seal.isLocked ? 3.8 : 2.1) + i * 1.4);
+
+      target.save();
+      target.translate(seal.x, seal.y);
+
+      // Ambient gold radial glow
+      const glowRadius = seal.radius * (seal.isLocked ? 2.1 + pulse * 0.25 : 1.55 + pulse * 0.15);
+      const glow = target.createRadialGradient(0, 0, seal.radius * 0.2, 0, 0, glowRadius);
+      glow.addColorStop(
+        0,
+        seal.isLocked ? 'rgba(246, 220, 125, 0.72)' : 'rgba(212, 175, 55, 0.36)'
+      );
+      glow.addColorStop(0.55, seal.isLocked ? 'rgba(212, 175, 55, 0.28)' : 'rgba(212, 175, 55, 0.12)');
+      glow.addColorStop(1, 'rgba(212, 175, 55, 0)');
+      target.fillStyle = glow;
+      target.beginPath();
+      target.arc(0, 0, glowRadius, 0, Math.PI * 2);
+      target.fill();
+
+      // Rotating astrolabe outer ring
+      target.save();
+      target.rotate(timeSec * (seal.isLocked ? 0.5 : 0.18) * (i % 2 === 0 ? 1 : -1));
+      target.strokeStyle = seal.isLocked ? PALETTE.goldBright : PALETTE.gold;
+      target.lineWidth = seal.isLocked ? 2.6 : 2;
+      target.beginPath();
+      target.arc(0, 0, seal.radius, 0, Math.PI * 2);
+      target.stroke();
+
+      // Cardinal ticks on astrolabe ring
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        const inner = k % 3 === 0 ? seal.radius - 7 : seal.radius - 4;
+        target.beginPath();
+        target.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+        target.lineTo(Math.cos(a) * seal.radius, Math.sin(a) * seal.radius);
+        target.stroke();
+      }
+      target.restore();
+
+      // Inner eccentric astrolabe circle
+      target.strokeStyle = PALETTE.burntUmber;
+      target.lineWidth = 1.2;
+      target.beginPath();
+      target.arc(0, 0, seal.radius * 0.64, 0, Math.PI * 2);
+      target.stroke();
+
+      // Inner star emblem
+      target.fillStyle = seal.isLocked ? PALETTE.goldBright : PALETTE.gold;
+      target.strokeStyle = PALETTE.goldDark;
+      target.lineWidth = 1;
+      target.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2 - Math.PI / 2;
+        const r = k % 2 === 0 ? seal.radius * 0.42 : seal.radius * 0.16;
+        if (k === 0) target.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else target.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      target.closePath();
+      target.fill();
+      target.stroke();
+
+      // Seal label
+      target.font = 'bold 11px Georgia, "Times New Roman", serif';
+      target.textAlign = 'center';
+      target.textBaseline = 'top';
+      target.fillStyle = seal.isLocked ? PALETTE.goldDark : PALETTE.burntUmber;
+      target.fillText(seal.isLocked ? `${seal.label} • LOCKED` : seal.label, 0, seal.radius + 9);
+
+      target.restore();
+    }
+  }
+
+  /**
+   * Draws brass surveying theodolites with rotatable transit scopes.
+   */
+  function drawTheodolites(target, timeSec) {
+    for (const t of gameState.theodolites) {
+      const isActive = t.hovered || dragState.target === t;
+      target.save();
+      target.translate(t.x, t.y);
+
+      // Hover or locked aura ring
+      if (isActive || t.isLocked) {
+        const ringColor = t.isLocked
+          ? `rgba(212, 175, 55, ${0.42 + 0.18 * Math.sin(timeSec * 4)})`
+          : 'rgba(184, 141, 56, 0.35)';
+        target.strokeStyle = ringColor;
+        target.lineWidth = t.isLocked ? 4 : 2.5;
+        target.beginPath();
+        target.arc(0, 0, t.radius + 11, 0, Math.PI * 2);
+        target.stroke();
+      }
+
+      // Tripod legs beneath base plate
+      target.strokeStyle = PALETTE.burntUmber;
+      target.lineWidth = 3;
+      target.lineCap = 'round';
+      const legAngles = [Math.PI * 0.65, Math.PI * 0.5, Math.PI * 0.35];
+      for (const la of legAngles) {
+        target.beginPath();
+        target.moveTo(Math.cos(la) * 14, Math.sin(la) * 14);
+        target.lineTo(Math.cos(la) * 40, Math.sin(la) * 40);
+        target.stroke();
+      }
+
+      // Azimuth brass base plate with gradient
+      const baseGrad = target.createRadialGradient(-8, -8, 4, 0, 0, t.radius);
+      baseGrad.addColorStop(0, PALETTE.brassLight);
+      baseGrad.addColorStop(0.6, PALETTE.brassMid);
+      baseGrad.addColorStop(1, PALETTE.brassDark);
+      target.fillStyle = baseGrad;
+      target.strokeStyle = PALETTE.burntUmber;
+      target.lineWidth = 2;
+      target.beginPath();
+      target.arc(0, 0, t.radius, 0, Math.PI * 2);
+      target.fill();
+      target.stroke();
+
+      // Engraved degree markings
+      target.strokeStyle = PALETTE.burntUmber;
+      target.lineWidth = 1;
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        const inner = k % 6 === 0 ? t.radius - 7 : t.radius - 4;
+        target.beginPath();
+        target.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+        target.lineTo(Math.cos(a) * (t.radius - 1.5), Math.sin(a) * (t.radius - 1.5));
+        target.stroke();
+      }
+
+      // Rotatable transit scope
+      target.save();
+      target.rotate(t.angle);
+
+      // Eyepiece to objective barrel
+      const scopeGrad = target.createLinearGradient(0, -8, 0, 8);
+      scopeGrad.addColorStop(0, PALETTE.brassLight);
+      scopeGrad.addColorStop(0.5, PALETTE.brassMid);
+      scopeGrad.addColorStop(1, PALETTE.brassDark);
+      target.fillStyle = scopeGrad;
+      target.strokeStyle = PALETTE.burntUmber;
+      target.lineWidth = 1.6;
+      target.beginPath();
+      target.roundRect(-24, -6.5, 58, 13, 3);
+      target.fill();
+      target.stroke();
+
+      // Objective lens housing (front)
+      target.fillStyle = t.isLocked ? PALETTE.goldBright : PALETTE.lensBlue;
+      target.beginPath();
+      target.roundRect(30, -8.5, 8, 17, 2);
+      target.fill();
+      target.stroke();
+
+      // Eyepiece knob (back)
+      target.fillStyle = PALETTE.brassDark;
+      target.beginPath();
+      target.roundRect(-29, -4.5, 6, 9, 1.5);
+      target.fill();
+      target.stroke();
+
+      // Center pivot cap
+      target.fillStyle = t.isLocked ? PALETTE.goldBright : PALETTE.brassLight;
+      target.beginPath();
+      target.arc(0, 0, 7, 0, Math.PI * 2);
+      target.fill();
+      target.stroke();
+
+      target.restore();
+
+      // ID and degree readout below tripod
+      const deg = Math.round(((t.angle * 180) / Math.PI + 360) % 360);
+      target.font = 'bold 11px Georgia, "Times New Roman", serif';
+      target.textAlign = 'center';
+      target.textBaseline = 'top';
+      target.fillStyle = t.isLocked ? PALETTE.goldDark : PALETTE.burntUmber;
+      target.fillText(`${t.id} • ${deg}°${t.isLocked ? ' • LOCKED' : ''}`, 0, 44);
+
+      target.restore();
+    }
+  }
+
+  // Pointer interaction state: supports click-to-step AND smooth drag
+  const dragState = {
+    target: null,
+    startX: 0,
+    startY: 0,
+    hasDragged: false,
+  };
+
+  canvas.addEventListener('pointerdown', (evt) => {
+    const pos = getCanvasCoords(evt);
+    const hit = findTheodoliteAt(pos.x, pos.y);
+    if (!hit) return;
+
+    dragState.target = hit;
+    dragState.startX = pos.x;
+    dragState.startY = pos.y;
+    dragState.hasDragged = false;
+    canvas.setPointerCapture(evt.pointerId);
+    canvas.style.cursor = 'grabbing';
+  });
+
+  canvas.addEventListener('pointermove', (evt) => {
+    const pos = getCanvasCoords(evt);
+
+    if (dragState.target) {
+      const moved = Math.hypot(pos.x - dragState.startX, pos.y - dragState.startY);
+      if (moved >= DRAG_THRESHOLD_PX) {
+        dragState.hasDragged = true;
+      }
+      if (dragState.hasDragged) {
+        dragState.target.angle = Math.atan2(pos.y - dragState.target.y, pos.x - dragState.target.x);
+        evaluateLocks();
+      }
+      return;
+    }
+
+    let anyHover = false;
+    for (const t of gameState.theodolites) {
+      const isOver = Math.hypot(pos.x - t.x, pos.y - t.y) <= THEODOLITE_HIT_RADIUS;
+      t.hovered = isOver;
+      if (isOver) anyHover = true;
+    }
+    canvas.style.cursor = anyHover ? 'grab' : 'default';
+  });
+
+  canvas.addEventListener('pointerup', (evt) => {
+    if (!dragState.target) return;
+
+    if (!dragState.hasDragged) {
+      // Fixed-increment rotation on simple click
+      dragState.target.angle = normalizeAngle(dragState.target.angle + CLICK_INCREMENT_RAD);
+      evaluateLocks();
+    }
+
+    if (canvas.hasPointerCapture(evt.pointerId)) {
+      canvas.releasePointerCapture(evt.pointerId);
+    }
+    dragState.target = null;
+    dragState.hasDragged = false;
+    canvas.style.cursor = 'grab';
+  });
+
+  canvas.addEventListener('pointerleave', () => {
+    if (!dragState.target) {
+      for (const t of gameState.theodolites) t.hovered = false;
+      canvas.style.cursor = 'default';
+    }
+  });
 
   /**
    * Handles high-DPI crispness while keeping logical coordinate space 1280x720.
