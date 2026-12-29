@@ -118,57 +118,6 @@
   /**
    * Level 2 setup: adds slowly fading marginalia ink blots & vines.
    */
-  /**
-   * Level 3 setup: Twin Theodolite Chain where Theodolite A feeds a Relay Astrolabe
-   * that powers Theodolite B.
-   */
-  function initLevel3() {
-    initLevel1();
-    gameState.level = 3;
-    gameState.inkOpacity = 1.0;
-    gameState.hazardState = 'STABLE';
-    gameState.marginaliaInk = [];
-    gameState.inkPlatforms = [];
-    gameState.obstacles = [
-      { id: 'O1', x: 640, y: 420, radius: 22, label: 'PILLAR' },
-    ];
-    gameState.astrolabeSeals = [
-      { id: 'RELAY', x: 640, y: 230, radius: 34, isLocked: false, label: 'RELAY', isRelay: true },
-      { id: 'FINAL', x: 990, y: 260, radius: 34, isLocked: false, label: 'APEX' },
-    ];
-    gameState.theodolites = [
-      {
-        id: 'TA',
-        x: 340,
-        y: 500,
-        radius: 30,
-        angle: -Math.PI * 0.65,
-        targetSealId: 'RELAY',
-        requiresRelayId: null,
-        powered: true,
-        isLocked: false,
-        hovered: false,
-        pulse: 0,
-        rayHit: null,
-      },
-      {
-        id: 'TB',
-        x: 780,
-        y: 500,
-        radius: 30,
-        angle: -Math.PI * 0.75,
-        targetSealId: 'FINAL',
-        requiresRelayId: 'RELAY',
-        powered: false,
-        isLocked: false,
-        hovered: false,
-        pulse: 0,
-        rayHit: null,
-      },
-    ];
-    evaluateLocks();
-  }
-
   function initLevel2() {
     initLevel1();
     gameState.level = 2;
@@ -654,10 +603,7 @@
     const newViaducts = [];
     let lockedTotal = 0;
 
-    // Pass 1: primary (non-relay-dependent) theodolites
     for (const t of gameState.theodolites) {
-      if (t.requiresRelayId) continue;
-      t.powered = true;
       const hit = castTheodoliteRay(t);
       t.rayHit = hit;
 
@@ -668,47 +614,7 @@
         seal.isLocked = true;
         lockedTotal++;
 
-        newViaducts.push({
-          id: `V-${t.id}-${seal.id}`,
-          theodoliteId: t.id,
-          sealId: seal.id,
-          x1: hit.originX,
-          y1: hit.originY,
-          x2: seal.x,
-          y2: seal.y,
-          angle: t.angle,
-          halfWidth: 10,
-          walkable: true,
-        });
-      } else {
-        t.isLocked = false;
-        t.lockedSealId = null;
-      }
-    }
-
-    // Pass 2: relay-dependent theodolites (only powered when relay seal is locked)
-    for (const t of gameState.theodolites) {
-      if (!t.requiresRelayId) continue;
-      const relaySeal = gameState.astrolabeSeals.find((s) => s.id === t.requiresRelayId);
-      t.powered = Boolean(relaySeal && relaySeal.isLocked);
-
-      if (!t.powered) {
-        t.rayHit = null;
-        t.isLocked = false;
-        t.lockedSealId = null;
-        continue;
-      }
-
-      const hit = castTheodoliteRay(t);
-      t.rayHit = hit;
-
-      if (hit.hitType === 'seal' && hit.hitEntity) {
-        const seal = hit.hitEntity;
-        t.isLocked = true;
-        t.lockedSealId = seal.id;
-        seal.isLocked = true;
-        lockedTotal++;
-
+        // Walkable laser viaduct bridge collision segment
         newViaducts.push({
           id: `V-${t.id}-${seal.id}`,
           theodoliteId: t.id,
