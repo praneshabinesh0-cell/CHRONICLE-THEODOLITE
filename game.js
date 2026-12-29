@@ -21,6 +21,7 @@
     brassMid: '#B88D38',
     brassDark: '#6A4D18',
     lensBlue: '#5D8AA8',
+    lapis: '#1D4E89',
     lockedGlow: 'rgba(212, 175, 55, 0.55)',
   };
 
@@ -173,9 +174,9 @@
       },
     ];
     gameState.conveyorBelts = [
-      { id: 'B1', x: 420, y: 452, w: 150, h: 16, dir: 1, speed: 58, phase: 0 },
-      { id: 'B2', x: 590, y: 452, w: 150, h: 16, dir: 1, speed: 58, phase: 0 },
-      { id: 'B3', x: 920, y: 452, w: 150, h: 16, dir: -1, speed: 58, phase: 0 },
+      { id: 'B1', x: 400, y: 452, w: 170, h: 16, dir: 1, speed: 44, phase: 0 },
+      { id: 'B2', x: 590, y: 452, w: 170, h: 16, dir: 1, speed: 44, phase: 0 },
+      { id: 'B3', x: 910, y: 452, w: 170, h: 16, dir: -1, speed: 44, phase: 0 },
     ];
     evaluateLocks();
   }
@@ -944,6 +945,19 @@
       target.beginPath();
       target.arc(0, 0, glowRadius, 0, Math.PI * 2);
       target.fill();
+
+      // Phase 15: Lapis lazuli (#1D4E89) selection highlight on targeted astrolabe
+      const activeScope =
+        (dragState && dragState.target) || gameState.theodolites.find((t) => t.hovered);
+      if (activeScope && activeScope.targetSealId === seal.id) {
+        target.strokeStyle = PALETTE.lapis;
+        target.lineWidth = 3.2;
+        target.setLineDash([7, 4]);
+        target.beginPath();
+        target.arc(0, 0, seal.radius + 9 + pulse * 2, 0, Math.PI * 2);
+        target.stroke();
+        target.setLineDash([]);
+      }
 
       // Rotating astrolabe outer ring
       target.save();
