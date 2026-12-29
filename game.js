@@ -560,6 +560,27 @@
     evaluateLocks();
   }
 
+  // Phase 29: Persist unlocked folios in localStorage
+  const STORAGE_KEY = 'chronicle_theodolite_unlocked_v1';
+  let unlockedFolios = new Set([1, 2, 3, 4, 5, 8, 9, 10]);
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (Array.isArray(saved) && saved.length) {
+      unlockedFolios = new Set(saved);
+    }
+  } catch (_e) {
+    // ignore storage errors
+  }
+
+  function unlockFolio(n) {
+    unlockedFolios.add(n);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify([...unlockedFolios]));
+    } catch (_e) {
+      // ignore storage errors
+    }
+  }
+
   // Expose for inspection / future phase hooks
   window.CHRONICLE_STATE = gameState;
 
@@ -1949,14 +1970,24 @@
     target.fillStyle = isWin ? PALETTE.goldDark : '#8A2D24';
     target.font = 'bold 30px Georgia, "Times New Roman", serif';
     target.fillText(
-      isWin ? 'COLOPHON REACHED' : 'LOST IN THE CHASM',
+      isWin && gameState.level === 10
+        ? 'CHRONICLE COMPLETE'
+        : isWin
+          ? 'COLOPHON REACHED'
+          : 'LOST IN THE CHASM',
       BASE_WIDTH / 2,
       BASE_HEIGHT / 2 - 20
     );
 
     target.fillStyle = PALETTE.burntUmber;
     target.font = '15px Georgia, "Times New Roman", serif';
-    target.fillText('Press [R] to Reset Level 1', BASE_WIDTH / 2, BASE_HEIGHT / 2 + 28);
+    target.fillText(
+      isWin && gameState.level === 10
+        ? 'All Folios Illuminated — Press [R] to Replay'
+        : `Press [R] to Reset Level ${gameState.level}`,
+      BASE_WIDTH / 2,
+      BASE_HEIGHT / 2 + 28
+    );
     target.restore();
   }
 
@@ -2827,6 +2858,59 @@
     target.restore();
   }
 
+  /**
+   * Phase 29: Gilded Colophon illumination burst on Level 10 victory.
+   */
+  function drawColophonBurst(target, timeSec) {
+    if (gameState.gameState !== 'WIN' || gameState.level !== 10) return;
+    target.save();
+    target.translate(BASE_WIDTH / 2, BASE_HEIGHT / 2);
+    const rays = 16;
+    for (let i = 0; i < rays; i++) {
+      const a = timeSec * 0.35 + (i / rays) * Math.PI * 2;
+      target.strokeStyle = i % 2 === 0 ? 'rgba(246, 220, 125, 0.55)' : 'rgba(212, 175, 55, 0.35)';
+      target.lineWidth = i % 2 === 0 ? 5 : 2.5;
+      target.beginPath();
+      target.moveTo(Math.cos(a) * 140, Math.sin(a) * 140);
+      target.lineTo(Math.cos(a) * 380, Math.sin(a) * 380);
+      target.stroke();
+    }
+    target.restore();
+  }
+
+  /**
+   * Phase 29: 1–10 Folio Level Selector Bar inside the single-screen canvas.
+   */
+  function drawLevelSelectorBar(target) {
+    const startX = BASE_WIDTH / 2 - 190;
+    const y = BASE_HEIGHT - 28;
+    const btnW = 32;
+    const gap = 6;
+    target.save();
+    target.font = 'bold 11px Georgia, "Times New Roman", serif';
+    target.textAlign = 'center';
+    target.textBaseline = 'middle';
+    for (let n = 1; n <= 10; n++) {
+      const bx = startX + (n - 1) * (btnW + gap);
+      const isCurrent = gameState.level === n;
+      const isUnlocked = unlockedFolios.has(n);
+      target.fillStyle = isCurrent
+        ? PALETTE.gold
+        : isUnlocked
+          ? PALETTE.vellum
+          : 'rgba(44, 30, 22, 0.2)';
+      target.strokeStyle = PALETTE.burntUmber;
+      target.lineWidth = isCurrent ? 2 : 1.2;
+      target.beginPath();
+      target.roundRect(bx, y - 10, btnW, 20, 3);
+      target.fill();
+      target.stroke();
+      target.fillStyle = isUnlocked ? PALETTE.burntUmber : PALETTE.umberSoft;
+      target.fillText(String(n), bx + btnW / 2, y + 0.5);
+    }
+    target.restore();
+  }
+
   function render(timeSec = 0) {
     ctx.clearRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
     ctx.save();
@@ -2856,7 +2940,9 @@
     drawCallouts(ctx);
     drawInkHudGauge(ctx, timeSec);
     drawBannerOverlay(ctx);
+    drawColophonBurst(ctx, timeSec);
     drawEndOverlay(ctx);
+    drawLevelSelectorBar(ctx);
     ctx.restore();
   }
 
